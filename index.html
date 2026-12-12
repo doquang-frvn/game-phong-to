@@ -85,9 +85,10 @@
   .btn-book { font-weight: 800; }
   .btn-snd { min-width: 46px; }
   #btnCam[aria-pressed="true"] { background: var(--electron); color: #081022; border-color: var(--electron); }
-  .cam-box { position: absolute; left: 10px; bottom: 10px; z-index: 6; width: 168px; border-radius: 12px; overflow: hidden; background: rgba(8,12,30,.88); border: 1px solid var(--rule); pointer-events: none; }
+  .cam-box { position: absolute; left: 10px; bottom: 10px; z-index: 6; width: 208px; border-radius: 12px; overflow: hidden; background: rgba(8,12,30,.88); border: 1px solid var(--rule); pointer-events: none; }
   .cam-box[hidden] { display: none; }
-  .cam-view { position: relative; width: 168px; height: 126px; background: #000; }
+  .cam-view { position: relative; width: 208px; height: 156px; background: #000; }
+  @media (max-width: 560px) { .cam-box { width: 150px; } .cam-view { width: 150px; height: 112px; } }
   .cam-view video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; opacity: .85; }
   .cam-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .cam-box p { margin: 0; padding: 6px 9px 8px; font-size: .74rem; line-height: 1.35; color: var(--ink); }
@@ -230,7 +231,7 @@
 <div class="wrap">
   <header class="top">
     <div>
-      <p class="eyebrow">Game Phóng To · bản 28</p>
+      <p class="eyebrow">Game Phóng To · bản 29</p>
       <h1 id="objTitle">Cái đinh thép</h1>
     </div>
     <div class="top-btns">
@@ -6277,7 +6278,7 @@
           lm = l; loading = false;
           if (!stream) return;
           on = true; btn.setAttribute('aria-pressed', 'true'); SND.tick();
-          say('Giơ 2 bàn tay lên: giãn ra để phóng to, chụm lại để thu nhỏ.');
+          say('✋ Xòe bàn tay để phóng to · ✊ Nắm tay để thu nhỏ · hoặc giãn / chụm hai tay.');
           requestAnimationFrame(loop);
         })
         .catch(function (e) {
@@ -6296,6 +6297,15 @@
     }
     btn.addEventListener('click', function () { if (on || loading) { loading = false; stopCam(); } else start(); });
     document.addEventListener('visibilitychange', function () { if (document.hidden && on) stopCam(); });
+    function openness(h) { // số ngón đang duỗi (trỏ, giữa, áp út, út)
+      var w = h[0], n = 0;
+      [[8, 6], [12, 10], [16, 14], [20, 18]].forEach(function (q) {
+        var dt = Math.hypot(h[q[0]].x - w.x, h[q[0]].y - w.y), dp = Math.hypot(h[q[1]].x - w.x, h[q[1]].y - w.y);
+        if (dt > dp * 1.12) n++;
+      });
+      return n;
+    }
+    var lastLoop = 0, gest = '', gestN = 0;
     function palm(h) { var x = 0, y = 0; [0, 5, 9, 13, 17].forEach(function (i) { x += h[i].x; y += h[i].y; }); return { x: 1 - x / 5, y: y / 5 }; }
     function draw(H) {
       var w = ov.clientWidth, h = ov.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -6312,6 +6322,13 @@
         g.strokeStyle = 'rgba(255,255,255,0.8)'; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(a.x * w, a.y * h); g.lineTo(b.x * w, b.y * h); g.stroke(); g.setLineDash([]);
       }
     }
+    function drawGest(gg) {
+      var g = ov.getContext('2d'), w = ov.clientWidth;
+      g.font = '28px system-ui, sans-serif'; g.textAlign = 'right'; g.textBaseline = 'top';
+      g.fillText(gg === 'open' ? '✋' : '✊', w - 6, 4);
+      g.font = '700 12px system-ui, sans-serif'; g.fillStyle = gg === 'open' ? '#7fd1ff' : '#ffb347';
+      g.fillText(gg === 'open' ? 'PHÓNG TO' : 'THU NHỎ', w - 6, 36);
+    }
     function setRub(vv) {
       if (!LAB || !labCfg || (labCfg.key !== 'speed' && labCfg.key !== 'cha')) return; LAB[labCfg.key] = vv;
       var sl = document.getElementById('labSlider'); if (sl) sl.value = vv;
@@ -6321,7 +6338,8 @@
       requestAnimationFrame(loop);
       if (vid.readyState < 2 || vid.currentTime === lastT) return;
       lastT = vid.currentTime;
-      var res; try { res = lm.detectForVideo(vid, performance.now()); } catch (e) { return; }
+      var tNow = performance.now(), ldt = lastLoop ? Math.min(0.1, (tNow - lastLoop) / 1000) : 0.033; lastLoop = tNow;
+      var res; try { res = lm.detectForVideo(vid, tNow); } catch (e) { return; }
       var H = (res && res.landmarks) || [], Lv = LEVELS[nearestLevel()], rubLv = !!(Lv.lab && (Lv.lab.key === 'speed' || Lv.lab.key === 'cha'));
       draw(H);
       if (H.length >= 2) {
@@ -6333,7 +6351,15 @@
       } else if (H.length === 1) {
         base = null;
         var p = palm(H[0]);
-        if (prevX !== null) {
+        var op = openness(H[0]), g = op >= 4 ? 'open' : op <= 1 ? 'fist' : '';
+        if (g === gest) gestN++; else { gest = g; gestN = 0; }
+        var still = prevX === null || Math.abs(p.x - prevX) < 0.012;
+        if (gest && gestN >= 4 && still && !(rubLv && rubbing && rub > 0.15)) {
+          stopAuto();
+          target = clamp(target + (gest === 'open' ? 1 : -1) * 0.9 * ldt, ZMIN, ZMAX);
+          say(gest === 'open' ? '✋ Bàn tay xòe: đang phóng to…' : '✊ Nắm tay: đang thu nhỏ…');
+          drawGest(gest);
+        } else if (prevX !== null) {
           var dx = p.x - prevX;
           if (rubLv) {
             rub = rub * 0.8 + Math.min(1, Math.abs(dx) / 0.035) * 0.2; rubbing = true; setRub(clamp(rub * 1.3, 0, 1));
@@ -6341,12 +6367,12 @@
           } else if (is3D()) {
             stopAuto(); rot.yaw += dx * 6; rot.vy = clamp(dx * 180, -3, 3);
             say('✋ Vẫy tay sang ngang để xoay hình 3D');
-          } else say('Giơ thêm tay thứ hai để phóng to / thu nhỏ');
+          } else say('✋ Xòe tay để phóng to · ✊ Nắm tay để thu nhỏ');
         }
         prevX = p.x;
       } else {
         base = null; prevX = null;
-        say('Đưa bàn tay vào khung camera nhé');
+        gest = ''; say('Đưa bàn tay vào khung camera: ✋ xòe để phóng to, ✊ nắm để thu nhỏ');
       }
       if (rubbing && (H.length !== 1 || !rubLv)) { rub *= 0.85; setRub(rub); if (rub < 0.02) { rubbing = false; setRub(0); } }
     }
