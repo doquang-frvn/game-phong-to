@@ -84,6 +84,13 @@
   .quiz-btn:hover { border-color: var(--amber); background: rgba(242,166,90,.24); }
   .btn-book { font-weight: 800; }
   .btn-snd { min-width: 46px; }
+  #btnCam[aria-pressed="true"] { background: var(--electron); color: #081022; border-color: var(--electron); }
+  .cam-box { position: absolute; left: 10px; bottom: 10px; z-index: 6; width: 168px; border-radius: 12px; overflow: hidden; background: rgba(8,12,30,.88); border: 1px solid var(--rule); pointer-events: none; }
+  .cam-box[hidden] { display: none; }
+  .cam-view { position: relative; width: 168px; height: 126px; background: #000; }
+  .cam-view video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; opacity: .85; }
+  .cam-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .cam-box p { margin: 0; padding: 6px 9px 8px; font-size: .74rem; line-height: 1.35; color: var(--ink); }
   .snd-panel { position: fixed; z-index: 60; width: 250px; padding: 14px 16px; border-radius: 16px; background: rgba(12,16,38,.97); border: 1px solid var(--rule); box-shadow: 0 10px 30px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 12px; }
   .snd-panel[hidden] { display: none; }
   .snd-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 700; font-size: .95rem; }
@@ -223,13 +230,14 @@
 <div class="wrap">
   <header class="top">
     <div>
-      <p class="eyebrow">Game Phóng To · bản 25</p>
+      <p class="eyebrow">Game Phóng To · bản 28</p>
       <h1 id="objTitle">Cái đinh thép</h1>
     </div>
     <div class="top-btns">
       <button class="btn btn-pick" id="btnPick" type="button" aria-haspopup="dialog">Đổi vật thể</button>
       <button class="btn btn-pt" id="btnPT" type="button" aria-haspopup="dialog">Bảng tuần hoàn</button>
       <button class="btn btn-book" id="btnBook" type="button" aria-haspopup="dialog">⭐ <span id="starN">0</span></button>
+      <button class="btn btn-snd" id="btnCam" type="button" aria-pressed="false" aria-label="Chơi bằng camera" title="Chơi bằng tay trước camera">📷</button>
       <button class="btn btn-snd" id="btnSnd" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Âm thanh">🔊</button>
     </div>
   </header>
@@ -314,6 +322,7 @@
 
   <div class="stage" id="stage">
     <canvas id="cv"></canvas>
+    <div class="cam-box" id="camBox" hidden><div class="cam-view"><video id="camVid" playsinline muted></video><canvas id="camOv"></canvas></div><p id="camSt"></p></div>
     <div class="hud">
       <div class="lvl" id="lvlName">Cái đinh</div>
       <div class="mag" id="mag">Kích thước thật</div>
@@ -880,10 +889,12 @@
   // =====================================================================
   // THÍ NGHIỆM (bản 25): hai ngón tay không chạm nhau, ma sát, truyền nhiệt
   // =====================================================================
+  function woodEl(c, r) { return (((c * 2 + r) % 5) + 5) % 5 === 0 ? 'O' : 'C'; }
   var LAB_MATS = {
-    da: { name: '🧊 Băng', mu: 0.05, rough: 0.35, stick: 0.25, reach: 0.32, kick: 0.25, base: -5, top: '#d8f1fb', bot: '#a9dcef', atom: [170, 220, 245] },
-    go: { name: '🪵 Gỗ', mu: 0.4, rough: 1, stick: 0.7, reach: 0.55, kick: 0.6, base: 25, top: '#c99560', bot: '#9c6a3c', atom: [214, 160, 110] },
-    su: { name: '👟 Cao su', mu: 0.9, rough: 0.75, stick: 1, reach: 0.8, kick: 1, base: 25, top: '#55555e', bot: '#9c6a3c', atom: [120, 120, 135] }
+    da: { topEl: function () { return 'Fe'; }, botEl: function (c, r) { return (((c + r * 2) % 3) + 3) % 3 === 2 ? 'H' : 'O'; }, name: '🧊 Băng', mu: 0.05, rough: 0.35, stick: 0.25, reach: 0.32, kick: 0.25, base: -5, top: '#d8f1fb', bot: '#a9dcef', atom: [170, 220, 245] },
+    go: { topEl: woodEl, botEl: woodEl, name: '🪵 Gỗ', mu: 0.4, rough: 1, stick: 0.7, reach: 0.55, kick: 0.6, base: 25, top: '#c99560', bot: '#9c6a3c', atom: [214, 160, 110] },
+    kl: { topEl: function () { return 'Fe'; }, botEl: woodEl, name: '🔩 Kim loại', mu: 0.35, rough: 0.6, stick: 0.6, reach: 0.5, kick: 0.5, base: 25, top: '#9aa3ad', bot: '#9c6a3c', atom: [160, 170, 185] },
+    su: { topEl: function (c, r) { return (((c + r) % 3) + 3) % 3 === 0 ? 'H' : 'C'; }, botEl: woodEl, name: '👟 Cao su', mu: 0.9, rough: 0.75, stick: 1, reach: 0.8, kick: 1, base: 25, top: '#55555e', bot: '#9c6a3c', atom: [120, 120, 135] }
   };
   var TOPR = 0.87, RODS = [['Sắt', 60, '#9aa3ad'], ['Gỗ', 0.4, '#c9935a'], ['Nhựa', 0.3, '#4f8fd9']], ROD_N = 40, CH_N = 12;
   var LAB = null;
@@ -895,13 +906,14 @@
   }
   function labReset() {
     LAB = { push: 0.15, pushQ: 0, speed: 0, mat: 'go', fire: 0.6, heat: 0, off: 0, d: 0, bonds: {}, snaps: [], hotB: new Float32Array(17), hotT: new Float32Array(23),
-      lastSnap: 0, rub: 0, nSnap: 0 };
-    labHeatReset();
+      lastSnap: 0, rub: 0, nSnap: 0, hB: new Float32Array(256), hT: new Float32Array(256), dtLast: 0.016 };
+    labHeatReset(); slideReset(); staticReset();
   }
   function labTemp() { var mt = LAB_MATS[LAB.mat], t = mt.base + 60 * LAB.heat; return LAB.mat === 'da' ? Math.min(0, t) : t; }
   function vnT(t) { return String(Math.round(t)).replace('-', '−') + ' °C'; }
   function labStep(dt, now) {
     if (!LAB) labReset();
+    LAB.dtLast = dt;
     var id = cur.id, here = LEVELS[nearestLevel()].id, i;
     if (id === 'hai-ngon') {
       var q = Math.floor(LAB.push * 5);
@@ -912,24 +924,14 @@
       LAB.off += v * 2.2 * dt;
       LAB.heat += (0.21 * mt.mu * v - 0.25 * LAB.heat) * dt;
       if (LAB.heat < 0) LAB.heat = 0;
-      var off = LAB.off, lo = Math.ceil((-8.5 - off) / TOPR), hi = Math.floor((8.5 - off) / TOPR);
-      for (var k in LAB.bonds) if (+k < lo || +k > hi) delete LAB.bonds[k];
-      for (i = lo; i <= hi; i++) {
-        var x = i * TOPR + off, j = Math.round(x), b = LAB.bonds[i];
-        if (b === undefined) {
-          if (Math.abs(x - j) < 0.2 && j >= -8 && j <= 8 && Math.random() < mt.stick * dt * 30) LAB.bonds[i] = j;
-        } else if (x - b > mt.reach) {
-          delete LAB.bonds[i];
-          LAB.snaps.push({ x: (x + b) / 2, t: now }); LAB.nSnap++;
-          LAB.hotB[b + 8] = Math.min(1.5, LAB.hotB[b + 8] + mt.kick);
-          var ti = ((i % 23) + 23) % 23; LAB.hotT[ti] = Math.min(1.5, LAB.hotT[ti] + mt.kick);
-          if (here === 'dinh-nhau' && now - LAB.lastSnap > 0.09) { LAB.lastSnap = now; SND.lab('snap', mt.kick); }
-        }
-      }
-      for (i = LAB.snaps.length - 1; i >= 0; i--) if (now - LAB.snaps[i].t > 0.45) LAB.snaps.splice(i, 1);
-      var dk = Math.exp(-0.7 * dt);
-      for (i = 0; i < 23; i++) { if (i < 17) LAB.hotB[i] *= dk; LAB.hotT[i] *= dk; }
+      slideStep(dt, now, here);
+      [LAB.hB, LAB.hT].forEach(function (A, ai) {
+        var B = new Float32Array(A), dk = Math.exp(-0.35 * dt), kd = Math.min(0.45, dt * (ai && (LAB.mat === 'kl' || LAB.mat === 'da') ? 40 : 6));
+        for (var u = 0; u < HB; u++) A[u] = (B[u] + kd * (B[(u + HB - 1) % HB] + B[(u + 1) % HB] - 2 * B[u])) * dk;
+      });
       if (here === 'go-ghe' && v > 0.05) { LAB.rub -= dt; if (LAB.rub < 0) { LAB.rub = 0.28; SND.lab('rub', v * mt.mu); } }
+    } else if (id === 'bong-bay-toc') {
+      staticStep(dt, now, here);
     } else if (id === 'truyen-nhiet') {
       if (here === 'vat-the') return;
       if (LAB.fire > 0.02) LAB.t += dt;
@@ -970,15 +972,17 @@
     var v = LAB.speed, m = LAB.mat, t = ' Mặt dưới đang ở ' + vnT(labTemp()) + '.';
     if (v < 0.05) return 'Phóng to chỗ tay chạm mặt bàn: mặt nhẵn nhất cũng gồ ghề như dãy núi. Hai mặt chỉ thật sự chạm nhau ở vài đỉnh nhỏ (chấm sáng). Kéo thanh "Kéo trượt" và thử đổi vật liệu nhé!' + t;
     if (m === 'da') return 'Băng trơn vì sao? Trên mặt băng luôn có một lớp nước siêu mỏng, ma sát lại làm tan thêm chút nước ở chỗ chạm. Nước lót giữa hai mặt như dầu bôi trơn — nên giày trượt băng lướt vèo vèo, nhiệt độ gần như không tăng.' + t;
+    if (m === 'kl') return 'Thanh kim loại trượt trên mặt bàn gỗ: vệt nóng trong thanh kim loại loang rộng ra rất nhanh vì kim loại dẫn nhiệt tốt — cả thanh ấm đều. Còn gỗ dẫn nhiệt kém nên nóng dồn ngay chỗ cọ, thành vệt đỏ hẹp.' + t;
     if (m === 'su') return 'Cao su mềm, ôm sát từng chỗ gồ ghề nên chỗ chạm rất nhiều và bám rất chặt — ma sát lớn. Vì thế đế giày, lốp xe làm bằng cao su để khỏi trơn. Kéo nhanh là nóng lên ngay!' + t;
     return 'Đang trượt: các đỉnh núi va vào nhau, kẹt lại, bị bẻ cong rồi bật ra — đó là ma sát. Chỗ chạm sáng đỏ lên: ma sát biến chuyển động thành nhiệt. Kéo càng nhanh càng nóng.' + t;
   }
   function capStick() {
     var v = LAB.speed, m = LAB.mat, t = ' Nhiệt độ: ' + vnT(labTemp()) + '.';
-    if (v < 0.05) return 'Phóng tới tận một chỗ chạm: nguyên tử hai mặt ở sát nhau đến mức hút nhau và dính lại (nét vàng), như nắm tay nhau. Ma sát phần lớn chính là lực hút giữa các nguyên tử này! Kéo trượt xem chuyện gì xảy ra.';
-    if (m === 'da') return 'Ở băng, nước chen vào giữa nên nguyên tử hai mặt ít nắm tay được nhau — mối nối yếu, đứt sớm, rung ít. Ít ma sát nên cũng ít nóng.' + t;
-    if (m === 'su') return 'Cao su áp sát rất nhiều chỗ nên nắm tay nhiều và chặt. Mỗi lần mối nối đứt "tách", nguyên tử bị giật rung dữ dội — rung mạnh tức là nóng. Cao su nóng lên rất nhanh!' + t;
-    return 'Kéo trượt: mỗi mối nắm tay bị kéo căng rồi đứt "tách", hai nguyên tử bị giật rung mạnh (đỏ lên). Nguyên tử rung mạnh hơn chính là nóng hơn — ma sát sinh ra nhiệt là vì thế. Xoa hai bàn tay vào nhau sẽ thấy ấm!' + t;
+    if (v < 0.05) return 'Phóng tới tận chỗ chạm: mỗi quả cầu mờ là một nguyên tử bọc trong đám mây electron. Hai mặt chỉ chạm nhau ở vài mũi nhô — chấm sáng là chỗ hai đám mây electron ép vào nhau, nét vàng là lực hút giữa hai nguyên tử. Kéo trượt (hoặc xoa tay trước camera) xem nhé!';
+    if (m === 'da') return 'Băng: lớp nước (đám mây hồng) chen giữa, mặt băng lại phẳng nên lưỡi trượt lướt đều, gần như không bị kẹt — ít ma sát, ít nóng.' + t;
+    if (m === 'kl') return 'Nguyên tử sắt (trên) cọ nguyên tử gỗ (dưới): mỗi cú giật "tách" bắn ra sóng rung. Trong thanh kim loại, rung lan đi rất nhanh — có electron tự do chở nhiệt — nên cả khối trên ấm đều; mặt gỗ thì nóng dồn quanh chỗ chạm.' + t;
+    if (m === 'su') return 'Cao su bám nhiều mũi và kẹt rất chặt: khối trên bị kéo nghiêng hẳn đi rồi mới giật "tách" sang chỗ mới. Mỗi cú giật bắn ra một vòng sóng rung — nguyên tử nào sóng đi qua cũng rung mạnh và đỏ cam lên. Rung mạnh chính là nóng!' + t;
+    return 'Nhìn kỹ: khối trên bị kẹt, kéo nghiêng dần, rồi bất ngờ giật trượt "tách" và nhô lên leo qua mỏm nguyên tử của mặt dưới. Mỗi cú giật bắn ra vòng sóng rung lan khắp hai khối, làm nguyên tử rung mạnh và đỏ cam lên — đó là nhiệt do ma sát sinh ra.' + t;
   }
   function capRods() {
     if (LAB.fire < 0.03) return 'Lửa đã tắt. Kéo thanh "Lửa" để hơ đầu trái của ba thanh: sắt, gỗ, nhựa — rồi xem đầu tay cầm thanh nào nóng trước.';
@@ -1026,28 +1030,36 @@
   function drawTwoFingersObj(ctx, v, s) {
     velvet(ctx, v);
     var M = v.M * s, cx = v.cx, cy = v.cy, w = 0.2 * M;
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.PI / 2); ctx.translate(-cx, -cy);
     skinFinger(ctx, cx - 1.2 * M, cx - 0.012 * M, cy, w, 1);
     skinFinger(ctx, cx + 1.2 * M, cx + 0.012 * M, cy, w, -1);
+    ctx.restore();
     var gl = ctx.createRadialGradient(cx, cy, 0, cx, cy, 0.06 * M);
     gl.addColorStop(0, 'rgba(255,240,200,0.55)'); gl.addColorStop(1, 'rgba(255,240,200,0)');
     ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(cx, cy, 0.06 * M, 0, 6.2832); ctx.fill();
   }
   function drawFingerprint(ctx, v, s) {
-    bg(ctx, v, '#d9a283');
-    var M = v.M * s, cx = v.cx, cy = v.cy + 0.25 * M, r = mulberry32(5), k;
-    ctx.lineCap = 'round';
-    for (k = 1; k < 40; k++) {
-      var rr = k * 0.028 * M;
-      ctx.strokeStyle = 'rgba(160,95,70,0.75)'; ctx.lineWidth = 0.011 * M;
-      ctx.beginPath(); ctx.ellipse(cx, cy, rr * 1.15, rr, 0, Math.PI * (1.02 + 0.02 * Math.sin(k)), Math.PI * (1.98 - 0.02 * Math.cos(k))); ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,225,200,0.35)'; ctx.lineWidth = 0.004 * M;
-      ctx.beginPath(); ctx.ellipse(cx, cy - 0.006 * M, rr * 1.15, rr, 0, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+    bg(ctx, v, '#120c18');
+    var M = v.M * s, cx = v.cx, cy = v.cy, gap = 0.012 * M, k, side;
+    for (side = -1; side <= 1; side += 2) {
+      var py = cy + side * (gap / 2), oy = cy + side * 0.62 * M;
+      ctx.save(); ctx.beginPath(); ctx.rect(0, side < 0 ? 0 : py, v.W, side < 0 ? py : v.H - py); ctx.clip();
+      var g = ctx.createLinearGradient(0, py, 0, oy);
+      g.addColorStop(0, '#e9b08e'); g.addColorStop(1, '#c98a68');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(cx, oy, 1.3 * M, 0.62 * M, 0, 0, 6.2832); ctx.fill();
+      ctx.lineCap = 'round';
+      for (k = 1; k < 60; k++) {
+        var rr = k * 0.026 * M;
+        ctx.strokeStyle = 'rgba(150,88,64,0.7)'; ctx.lineWidth = 0.01 * M;
+        ctx.beginPath(); ctx.ellipse(cx + side * 0.05 * M, oy, rr * 1.5, rr, 0, 0, 6.2832); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,224,200,0.3)'; ctx.lineWidth = 0.004 * M;
+        ctx.beginPath(); ctx.ellipse(cx + side * 0.05 * M, oy - side * 0.005 * M, rr * 1.5, rr, 0, 0, 6.2832); ctx.stroke();
+      }
+      ctx.restore();
     }
-    ctx.fillStyle = 'rgba(110,60,45,0.55)';
-    for (k = 0; k < 90; k++) {
-      var a = Math.PI * (1.05 + r() * 0.9), q = (1 + Math.floor(r() * 38)) * 0.028 * M;
-      ctx.beginPath(); ctx.arc(cx + Math.cos(a) * q * 1.15, cy + Math.sin(a) * q, 0.005 * M, 0, 6.2832); ctx.fill();
-    }
+    var gl = ctx.createLinearGradient(0, cy - 0.03 * M, 0, cy + 0.03 * M);
+    gl.addColorStop(0, 'rgba(255,240,210,0)'); gl.addColorStop(0.5, 'rgba(255,240,210,0.55)'); gl.addColorStop(1, 'rgba(255,240,210,0)');
+    ctx.fillStyle = gl; ctx.fillRect(0, cy - 0.03 * M, v.W, 0.06 * M);
   }
   function drawTouchAtoms(ctx, v, s, now) {
     bg(ctx, v, '#0b1030');
@@ -1066,19 +1078,10 @@
       var yc = cy + side * (gap / 2 + R * (row === 0 ? sy : 1) + row * 0.17 * M), shift = (row % 2) * sp / 2 + (side > 0 ? sp / 4 : 0);
       for (k = -nA; k <= nA; k++) {
         var x = cx + k * sp + shift, ex = row === 0 ? sx : 1, ey = row === 0 ? sy : 1;
-        var gc = ctx.createRadialGradient(x, yc, 0, x, yc, R);
-        var al = row === 0 ? 0.62 : 0.35 - row * 0.08;
-        gc.addColorStop(0, 'rgba(140,210,255,' + al + ')'); gc.addColorStop(0.65, 'rgba(90,160,255,' + al * 0.55 + ')'); gc.addColorStop(1, 'rgba(70,120,255,0)');
+        var al = row === 0 ? 1 : 0.7 - row * 0.2, el = ['C', 'O', 'C', 'N'][(((k + row + (side > 0 ? 2 : 0)) % 4) + 4) % 4];
         ctx.save(); ctx.translate(x, yc); ctx.scale(ex, ey); ctx.translate(-x, -yc);
-        ctx.fillStyle = gc; ctx.beginPath(); ctx.arc(x, yc, R, 0, 6.2832); ctx.fill(); ctx.restore();
-        if (row === 0) {
-          for (var e = 0; e < 5; e++) { // electron lấp lánh
-            var ph = now * (2.1 + e * 0.37) + k * 1.7 + e * 2.3 + side;
-            var ee = 0.35 + 0.5 * Math.abs(Math.sin(ph * 0.53 + e));
-            ctx.fillStyle = 'rgba(190,235,255,0.85)'; ctx.beginPath(); ctx.arc(x + Math.cos(ph) * R * ee * ex, yc + Math.sin(ph * 1.13) * R * ee * ey, Math.max(1, 0.006 * M), 0, 6.2832); ctx.fill();
-          }
-        }
-        ctx.fillStyle = '#ffd36b'; ctx.beginPath(); ctx.arc(x, yc, Math.max(1.5, 0.008 * M), 0, 6.2832); ctx.fill();
+        labAtom(ctx, x, yc, LAB_ATOM_D * sp, el, 0, al); ctx.restore();
+        ctx.fillStyle = 'rgba(255,230,160,0.95)'; ctx.beginPath(); ctx.arc(x, yc, Math.max(1.2, 0.005 * M), 0, 6.2832); ctx.fill();
       }
     }
     // vùng đẩy nhau giữa hai mây
@@ -1095,12 +1098,12 @@
       }
     }
     // mũi tên tay ấn
-    var pl = (0.04 + 0.1 * p) * M, bx = cx + 0.36 * M, by = cy - 0.43 * M;
+    var pl = (0.04 + 0.1 * p) * M, bx = cx + 0.36 * M, by = cy - 0.33 * M;
     labArrow(ctx, bx, by, bx, by + pl, 0.026 * M, '#ffb347');
     labText(ctx, 'Tay ấn', bx, by - 0.035 * M, 0.032 * M, '#ffcf8a');
-    labText(ctx, 'đám mây electron', cx - 0.05 * M, cy - gap / 2 - R * sy * 1.25, 0.028 * M, '#bfe4ff');
+    labText(ctx, 'đám mây electron', cx - 0.05 * M, cy - gap / 2 - R * sy * 1.45, 0.028 * M, '#bfe4ff');
     labText(ctx, 'hạt nhân (vẽ to hơn thật rất nhiều)', cx + sp / 2 + sp / 4, cy + gap / 2 + R * sy + 0.06 * M, 0.024 * M, '#ffe39a');
-    labText(ctx, 'Ngón trên', cx - 0.36 * M, cy - 0.43 * M, 0.032 * M); labText(ctx, 'Ngón dưới', cx - 0.36 * M, cy + 0.43 * M, 0.032 * M);
+    labText(ctx, 'Ngón trên', cx - 0.36 * M, cy - 0.33 * M, 0.032 * M); labText(ctx, 'Ngón dưới', cx - 0.36 * M, cy + 0.43 * M, 0.032 * M);
   }
   // mặt gồ ghề: tổng các sóng sin tuần hoàn (chu kỳ PR theo đơn vị M)
   var PR = 1.6;
@@ -1131,8 +1134,27 @@
       ctx.beginPath(); for (var xx = -1; xx <= 1; xx += 0.05) ctx.lineTo(cx + (xx + ph - PR / 2) * M * 0.9, yy + Math.sin(xx * 7 + k) * 0.01 * M); ctx.stroke();
       ctx.beginPath(); for (xx = -1; xx <= 1; xx += 0.05) ctx.lineTo(cx + xx * M * 0.9, cy + (0.12 + k * 0.09) * M + Math.sin(xx * 6 + k * 2) * 0.01 * M); ctx.stroke();
     }
+    // vệt nóng loang vào trong hai vật (kiểu camera nhiệt)
+    var hot = LAB.speed * mt.mu, run = 0, tw = PR * M, kk;
+    if (LAB.roughT !== now) {
+      LAB.roughT = now;
+      for (i = 0; i <= nS; i++) if (sum[i] >= 2 * d) {
+        var Xw = x0 + i * dx, bi = ((Math.floor(Xw / PR * HB) % HB) + HB) % HB, tiH = ((Math.floor((Xw - off) / PR * HB) % HB) + HB) % HB;
+        for (var w2 = -3; w2 <= 3; w2++) { var q2 = hot * LAB.dtLast * 1.6 * (1 - Math.abs(w2) / 4); LAB.hB[(bi + w2 + HB) % HB] = Math.min(1.5, LAB.hB[(bi + w2 + HB) % HB] + q2); LAB.hT[(tiH + w2 + HB) % HB] = Math.min(1.5, LAB.hT[(tiH + w2 + HB) % HB] + q2); }
+      }
+    }
+    heatCvB = heatBand(LAB.hB, false, heatCvB); heatCvT = heatBand(LAB.hT, true, heatCvT);
+    ctx.save(); ctx.beginPath(); ctx.moveTo(0, v.H);
+    for (i = 0; i <= nS; i++) ctx.lineTo(cx + (x0 + i * dx) * M, cy + (d - hb[i]) * M);
+    ctx.lineTo(v.W, v.H); ctx.closePath(); ctx.clip();
+    for (kk = Math.floor(x0 / PR) - 1; kk <= Math.ceil(x1 / PR) + 1; kk++) ctx.drawImage(heatCvB, cx + kk * tw, cy + (d - 0.1 * ro) * M - 0.01 * M, tw, 0.36 * M);
+    ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.moveTo(0, 0);
+    for (i = 0; i <= nS; i++) ctx.lineTo(cx + (x0 + i * dx) * M, cy - (d - ht[i]) * M);
+    ctx.lineTo(v.W, 0); ctx.closePath(); ctx.clip();
+    for (kk = Math.floor((x0 - off) / PR) - 1; kk <= Math.ceil((x1 - off) / PR) + 1; kk++) ctx.drawImage(heatCvT, cx + (kk * PR + off) * M, cy - (d - 0.1 * ro) * M - 0.35 * M, tw, 0.36 * M);
+    ctx.restore();
     // chỗ chạm: sáng lên, nóng đỏ khi trượt
-    var hot = LAB.speed * mt.mu, run = 0;
     for (i = 0; i <= nS; i++) {
       if (sum[i] >= 2 * d) { run++; continue; }
       if (run) {
@@ -1154,7 +1176,7 @@
       ctx.beginPath(); for (i = 0; i <= nS; i += 2) ctx.lineTo(cx + (x0 + i * dx) * M, cy + (d - hb[i]) * M - 0.004 * M); ctx.stroke();
     }
     if (LAB.speed > 0.03) labArrow(ctx, cx - 0.05 * M, cy - 0.3 * M, cx - 0.05 * M + (0.06 + 0.25 * LAB.speed) * M, cy - 0.3 * M, 0.02 * M, 'rgba(255,255,255,0.85)');
-    labText(ctx, LAB.mat === 'su' ? 'Đế cao su' : LAB.mat === 'da' ? 'Lưỡi trượt trên băng' : 'Tay / khối gỗ', cx - 0.3 * M, cy - 0.3 * M, 0.03 * M);
+    labText(ctx, LAB.mat === 'su' ? 'Đế cao su' : LAB.mat === 'da' ? 'Lưỡi trượt trên băng' : LAB.mat === 'kl' ? 'Thanh kim loại' : 'Tay / khối gỗ', cx - 0.3 * M, cy - 0.3 * M, 0.03 * M);
     labText(ctx, LAB.mat === 'da' ? 'Mặt băng' : 'Mặt bàn gỗ', cx - 0.3 * M, cy + 0.3 * M, 0.03 * M);
     labThermo(ctx, cx + 0.4 * M, cy + 0.08 * M, M);
   }
@@ -1167,101 +1189,430 @@
     ctx.fillRect(x - w * 0.28, y - h * f, w * 0.56, h * f + w * 0.6);
     labText(ctx, vnT(t), x, y - h - 0.035 * M, 0.034 * M, '#ffe3c8');
   }
-  function drawStick(ctx, v, s, now) {
-    if (!LAB) labReset();
-    bg(ctx, v, '#0b1030');
-    var mt = LAB_MATS[LAB.mat], M = v.M * s, cx = v.cx, cy = v.cy, a = 0.11 * M, r = 0.04 * M, off = LAB.off, i, row;
-    var base = 0.004 + 0.012 * LAB.heat;
-    function atomAt(x, y, hot, rgb, seed) {
-      var amp = (base + 0.018 * Math.min(1.5, hot)) * M;
-      var jx = Math.sin(now * 23 + seed * 1.7) * amp, jy = Math.cos(now * 19 + seed * 2.9) * amp;
-      var hc = heatRGB(0.3 + hot), m = Math.min(1, hot * 0.9 + LAB.heat * 0.3);
-      var c = [Math.round(rgb[0] + (hc[0] - rgb[0]) * m), Math.round(rgb[1] + (hc[1] - rgb[1]) * m), Math.round(rgb[2] + (hc[2] - rgb[2]) * m)];
-      var g = ctx.createRadialGradient(x + jx - r * 0.35, y + jy - r * 0.35, r * 0.1, x + jx, y + jy, r);
-      g.addColorStop(0, 'rgb(' + Math.min(255, c[0] + 60) + ',' + Math.min(255, c[1] + 60) + ',' + Math.min(255, c[2] + 60) + ')'); g.addColorStop(1, 'rgb(' + c + ')');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x + jx, y + jy, r, 0, 6.2832); ctx.fill();
-      return [x + jx, y + jy];
+  // ---------- nguyên tử dạng đám mây electron, giống hệt các module khác ----------
+  var heatGlows = [];
+  function heatGlow(T) {
+    var k = clamp(Math.round(T * 8), 1, 12);
+    if (!heatGlows[k]) {
+      var c = canvas(64), g = c.getContext('2d'), col = heatRGB(0.25 + k / 8 * 1.1), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, 'rgba(' + col + ',0.9)'); gr.addColorStop(0.45, 'rgba(' + col + ',0.4)'); gr.addColorStop(1, 'rgba(' + col + ',0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 64, 64); heatGlows[k] = c;
     }
-    var bRGB = LAB.mat === 'su' ? LAB_MATS.go.atom : mt.atom, tRGB = mt.atom;
-    var bot = {}, top = {};
-    var yB = cy + 0.065 * M, yT = cy - 0.065 * M;
-    for (row = 2; row >= 0; row--) for (i = -8; i <= 8; i++) {
-      var pB = atomAt(cx + (i + (row % 2) * 0.5) * a, yB + row * a * 0.87, row === 0 ? LAB.hotB[i + 8] : LAB.hotB[i + 8] * 0.4, bRGB, i * 3 + row);
-      if (row === 0) bot[i] = pB;
+    return heatGlows[k];
+  }
+  var LAB_ATOM_D = 2.0; // đường kính hình đám mây so với khoảng cách hai nguyên tử — dùng chung cho mọi tầng thí nghiệm
+  function labAtom(ctx, x, y, d, el, T, alpha) {
+    ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+    ctx.drawImage(getSprite(palOf(el)), x - d / 2, y - d / 2, d, d);
+    if (T > 0.06) {
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, T * 0.85) * (alpha === undefined ? 1 : alpha);
+      var hd = d * (0.55 + 0.3 * Math.min(1.5, T));
+      ctx.drawImage(heatGlow(T), x - hd / 2, y - hd / 2, hd, hd);
+      ctx.globalCompositeOperation = 'source-over';
     }
-    var lo = Math.ceil((-8.5 - off) / TOPR), hi = Math.floor((8.5 - off) / TOPR);
-    for (row = 2; row >= 0; row--) for (i = lo; i <= hi; i++) {
-      var ti = ((i % 23) + 23) % 23;
-      var pT = atomAt(cx + (i * TOPR + off + (row % 2) * 0.5 * TOPR) * a, yT - row * a * 0.87, row === 0 ? LAB.hotT[ti] : LAB.hotT[ti] * 0.4, tRGB, i * 5 + row + 100);
-      if (row === 0) top[i] = pT;
+    ctx.globalAlpha = 1;
+  }
+  // ---------- ma sát ở mức nguyên tử: khối trên trượt, kẹt, nhô lên, giật đi ----------
+  var SB_R = 5, SB_C = 29, ST_R = 4, ST_C = 33, SL_H0 = 0.8, SL_DMIN = 0.92;
+  function slideReset() {
+    LAB.X = LAB.off; LAB.lift = 1; LAB.liftV = 0; LAB.slip = false; LAB.ripples = []; LAB.tach = -9;
+    LAB.Tb = new Float32Array(SB_R * SB_C); LAB.Tt = new Float32Array(ST_R * ST_C); LAB.hills = null;
+  }
+  function slideGeo() { // các nguyên tử nhô lên ở mặt dưới (đồi nhỏ) và mũi nhô ở mặt trên
+    var m = LAB.mat, hb = [], ha = [], i;
+    for (i = -14; i <= 14; i++) {
+      var k = ((i % 9) + 9) % 9;
+      if (m !== 'da' && (k === 0 || k === 1)) hb.push([i + 0.5, -0.866, i]);
+      if (m !== 'da' && k === 1) hb.push([i + 1, -1.732, i]);
+      if (m === 'da' && ((i % 15) + 15) % 15 === 0) hb.push([i + 0.5, -0.866, i]);
     }
-    // mối nắm tay (lực hút) giữa hai mặt
-    for (var k in LAB.bonds) {
-      var tp = top[k], bp = bot[LAB.bonds[k]]; if (!tp || !bp) continue;
-      var st = clamp((+k * TOPR + off - LAB.bonds[k]) / mt.reach, 0, 1);
-      ctx.strokeStyle = 'rgba(255,' + Math.round(230 - 120 * st) + ',' + Math.round(110 - 80 * st) + ',' + (0.95 - 0.3 * st) + ')';
-      ctx.lineWidth = Math.max(1.5, (0.014 - 0.008 * st) * M);
-      var n = 10, dxB = bp[0] - tp[0], dyB = bp[1] - tp[1], L2 = Math.hypot(dxB, dyB), nxp = -dyB / L2, nyp = dxB / L2;
-      ctx.beginPath(); ctx.moveTo(tp[0], tp[1]);
-      for (var q = 1; q < n; q++) { var zz = (q % 2 ? 1 : -1) * 0.012 * M * (1 - st * 0.6); ctx.lineTo(tp[0] + dxB * q / n + nxp * zz, tp[1] + dyB * q / n + nyp * zz); }
-      ctx.lineTo(bp[0], bp[1]); ctx.stroke();
+    for (i = 0; i < ST_C; i++) { var kk = i % 11; if (kk === 0 || (m === 'su' && kk === 1)) ha.push(i); }
+    return { hb: hb, ha: ha };
+  }
+  function wrapT(x) { return ((x + ST_C / 2) % ST_C + ST_C) % ST_C - ST_C / 2; }
+  function slideStep(dt, now, here) {
+    var mt = LAB_MATS[LAB.mat], D = LAB.off, slipLen = mt.reach * 1.2, i, r, c;
+    if (!LAB.Tb) slideReset();
+    var G = slideGeo();
+    // trượt kiểu kẹt – giật
+    var lag = D - LAB.X;
+    if (!LAB.slip && lag > slipLen) {
+      LAB.slip = true; LAB.tach = now;
+      if (here === 'dinh-nhau') SND.lab('snap', mt.kick);
+      // sóng rung bắn ra từ các chỗ chạm
+      var cs = slideContacts(G).slice(0, 3);
+      cs.forEach(function (p) { LAB.ripples.push({ x: p[0], y: p[1], t: now, E: mt.kick }); });
+      if (!cs.length) LAB.ripples.push({ x: 0, y: -0.4, t: now, E: mt.kick * 0.6 });
     }
-    LAB.snaps.forEach(function (sn) { // "tách!"
-      var age = (now - sn.t) / 0.45, x = cx + sn.x * a, y = cy;
-      ctx.strokeStyle = 'rgba(255,240,180,' + (1 - age) + ')'; ctx.lineWidth = Math.max(1.5, 0.006 * M);
-      for (var j = 0; j < 6; j++) { var an = j * 1.047 + 0.3; ctx.beginPath(); ctx.moveTo(x + Math.cos(an) * (0.02 + 0.05 * age) * M, y + Math.sin(an) * (0.02 + 0.05 * age) * M); ctx.lineTo(x + Math.cos(an) * (0.04 + 0.08 * age) * M, y + Math.sin(an) * (0.04 + 0.08 * age) * M); ctx.stroke(); }
-      if (age < 0.6 && sn === LAB.snaps[LAB.snaps.length - 1]) labText(ctx, 'tách!', x, y - 0.09 * M, 0.03 * M, 'rgba(255,240,180,' + (1 - age) + ')');
+    if (LAB.slip) { LAB.X += (D + 0.12 * slipLen - LAB.X) * Math.min(1, dt * 14); if (LAB.X >= D - 0.02) LAB.slip = false; }
+    // nhô lên khi mũi nhô của mặt trên leo qua đồi của mặt dưới
+    var need = 0;
+    G.ha.forEach(function (j) {
+      var xt = wrapT(j + LAB.X), yt = -SL_H0 + 0.866;
+      for (c = -14; c <= 14; c++) { var dx = xt - c; if (Math.abs(dx) < SL_DMIN) need = Math.max(need, Math.sqrt(SL_DMIN * SL_DMIN - dx * dx) - (0 - yt)); }
+      G.hb.forEach(function (h) { var dx = xt - h[0]; if (Math.abs(dx) < SL_DMIN) need = Math.max(need, Math.sqrt(SL_DMIN * SL_DMIN - dx * dx) - (h[1] - yt)); });
     });
-    if (LAB.mat === 'da') { // phân tử nước chen giữa
-      for (i = -8; i <= 8; i++) { var wx = cx + ((i * 0.83 + off * 0.5) % 17 - 0.5) * a, wy = cy + Math.sin(now * 3 + i) * 0.01 * M; ctx.fillStyle = 'rgba(110,190,255,0.5)'; ctx.beginPath(); ctx.arc(wx, wy, r * 0.45, 0, 6.2832); ctx.fill(); }
+    for (i = 0; i < ST_C; i++) { // hàng dưới cùng của khối trên chạm đỉnh đồi
+      var xr = wrapT(i + 0.5 + LAB.X);
+      G.hb.forEach(function (h) { var dx = xr - h[0]; if (Math.abs(dx) < SL_DMIN) need = Math.max(need, Math.sqrt(SL_DMIN * SL_DMIN - dx * dx) - (h[1] + SL_H0)); });
     }
-    if (LAB.speed > 0.03) labArrow(ctx, cx - 0.05 * M, cy - 0.3 * M, cx - 0.05 * M + (0.06 + 0.25 * LAB.speed) * M, cy - 0.3 * M, 0.02 * M, 'rgba(255,255,255,0.85)');
-    labText(ctx, 'Nguyên tử mặt trên (đang trượt)', cx - 0.15 * M, cy - 0.36 * M, 0.028 * M);
-    labText(ctx, 'Nguyên tử mặt dưới', cx - 0.15 * M, cy + 0.36 * M, 0.028 * M);
-    labThermo(ctx, cx + 0.42 * M, cy + 0.1 * M, M);
+    if (need >= LAB.lift) { LAB.lift = need; LAB.liftV = 0; }
+    else {
+      LAB.liftV -= 9 * dt; LAB.lift += LAB.liftV * dt;
+      if (LAB.lift <= need) {
+        if (LAB.liftV < -1.2) { LAB.ripples.push({ x: 0, y: -0.3, t: now, E: mt.kick * Math.min(1, -LAB.liftV / 4) }); if (here === 'dinh-nhau') SND.lab('push', 0.2); }
+        LAB.lift = need; LAB.liftV = 0;
+      }
+    }
+    // nhiệt: sóng rung đi qua nguyên tử nào thì nguyên tử ấy rung mạnh lên
+    var yTop = -(SL_H0 + LAB.lift);
+    for (i = LAB.ripples.length - 1; i >= 0; i--) {
+      var rp = LAB.ripples[i], age = now - rp.t, R = age * 5, k = dt * rp.E * 2 * Math.exp(-age * 1.2);
+      if (age > 1.5) { LAB.ripples.splice(i, 1); continue; }
+      for (r = 0; r < SB_R; r++) for (c = 0; c < SB_C; c++) {
+        var dd = Math.hypot(c - 14 + 0.5 * (r % 2) - rp.x, r * 0.866 - rp.y) - R; LAB.Tb[r * SB_C + c] += k * Math.exp(-dd * dd / 0.4);
+      }
+      for (r = 0; r < ST_R; r++) for (c = 0; c < ST_C; c++) {
+        var d2 = Math.hypot(wrapT(c + 0.5 * ((r + 1) % 2) + LAB.X) - rp.x, yTop - r * 0.866 - rp.y) - R; LAB.Tt[r * ST_C + c] += k * Math.exp(-d2 * d2 / 0.4);
+      }
+    }
+    if (LAB.slip) slideContacts(G).forEach(function (p) { // cọ trực tiếp cũng nóng
+      var cb = clamp(Math.round(p[0]) + 14, 0, SB_C - 1); LAB.Tb[cb] += dt * mt.mu * 3;
+    });
+    var amb = LAB.heat * 0.35;
+    [[LAB.Tb, SB_R, SB_C, false, 1.4], [LAB.Tt, ST_R, ST_C, true, LAB.mat === 'kl' || LAB.mat === 'da' ? 8 : 1.4]].forEach(function (q) {
+      var A = q[0], R2 = q[1], C2 = q[2], B = new Float32Array(A);
+      for (r = 0; r < R2; r++) for (c = 0; c < C2; c++) {
+        var id = r * C2 + c, s = 0, n = 0;
+        if (r > 0) { s += B[id - C2]; n++; } if (r < R2 - 1) { s += B[id + C2]; n++; }
+        if (c > 0 || q[3]) { s += B[r * C2 + (c + C2 - 1) % C2]; n++; } if (c < C2 - 1 || q[3]) { s += B[r * C2 + (c + 1) % C2]; n++; }
+        A[id] = Math.min(1.6, Math.max(0, B[id] + Math.min(0.9, dt * q[4]) * (s / n - B[id]) + (amb - B[id]) * dt * 0.25));
+      }
+    });
+  }
+  function slideContacts(G) { // các cặp nguyên tử hai mặt đang sát nhau (đơn vị: khoảng cách nguyên tử)
+    var out = [], yT = -(SL_H0 + LAB.lift);
+    G.ha.forEach(function (j) {
+      var xt = wrapT(j + LAB.X), yt = yT + 0.866;
+      for (var c = -14; c <= 14; c++) if (Math.hypot(xt - c, yt) < 1.2) out.push([(xt + c) / 2, yt / 2, xt, yt, c, 0]);
+      G.hb.forEach(function (h) { if (Math.hypot(xt - h[0], yt - h[1]) < 1.2) out.push([(xt + h[0]) / 2, (yt + h[1]) / 2, xt, yt, h[0], h[1]]); });
+    });
+    for (var i = 0; i < ST_C; i++) {
+      var xr = wrapT(i + 0.5 + LAB.X);
+      G.hb.forEach(function (h) { if (Math.hypot(xr - h[0], yT - h[1]) < 1.2) out.push([(xr + h[0]) / 2, (yT + h[1]) / 2, xr, yT, h[0], h[1]]); });
+    }
+    return out;
+  }
+  function drawAtomSlide(ctx, v, s, now) {
+    if (!LAB) labReset(); if (!LAB.Tb) slideReset();
+    bg(ctx, v, '#0b0e22');
+    var mt = LAB_MATS[LAB.mat], M = v.M * s, cx = v.cx, a = 0.085 * M, d = LAB_ATOM_D * a, y0 = v.cy + 0.07 * M, G = slideGeo(), r, c, i;
+    var lag = LAB.off - LAB.X, slipLen = mt.reach * 1.2, yT = -(SL_H0 + LAB.lift);
+    function rip(x, y) { // độ xô lệch do sóng rung
+      var ox = 0, oy = 0;
+      LAB.ripples.forEach(function (rp) {
+        var age = now - rp.t, dx = x - rp.x, dy = y - rp.y, dist = Math.hypot(dx, dy) || 1, g = Math.exp(-Math.pow(dist - age * 5, 2) / 0.3) * rp.E * 0.22 * Math.exp(-age * 1.5);
+        ox += dx / dist * g; oy += dy / dist * g;
+      });
+      return [ox, oy];
+    }
+    function P(x, y, T, seed) {
+      var amp = 0.02 + 0.1 * Math.sqrt(Math.max(0, T)), q = rip(x, y);
+      return [cx + (x + q[0] + Math.sin(now * 24 + seed * 1.7) * amp) * a, y0 + (y + q[1] + Math.cos(now * 21 + seed * 2.3) * amp) * a];
+    }
+    // vệt nóng loang trong vật (kiểu camera nhiệt) nằm dưới các nguyên tử
+    var hd2 = 3.2 * a;
+    function under(x, y, T) { if (T < 0.12) return; ctx.globalAlpha = Math.min(0.7, T * 0.5); ctx.drawImage(heatGlow(T), cx + x * a - hd2 / 2, y0 + y * a - hd2 / 2, hd2, hd2); }
+    for (r = 0; r < SB_R; r++) for (c = 0; c < SB_C; c++) under(c - 14 + 0.5 * (r % 2), r * 0.866, LAB.Tb[r * SB_C + c]);
+    for (r = 0; r < ST_R; r++) for (c = 0; c < ST_C; c++) { var xu = wrapT(c + 0.5 * ((r + 1) % 2) + LAB.X); if (Math.abs(xu) < 16) under(xu, yT - r * 0.866, LAB.Tt[r * ST_C + c]); }
+    ctx.globalAlpha = 1;
+    // mặt dưới
+    for (r = SB_R - 1; r >= 0; r--) for (c = 0; c < SB_C; c++) {
+      var T = LAB.Tb[r * SB_C + c], x = c - 14 + 0.5 * (r % 2), p = P(x, r * 0.866, T, c * 7 + r);
+      labAtom(ctx, p[0], p[1], d, mt.botEl(c, r), T);
+    }
+    G.hb.forEach(function (h, k) { var T2 = LAB.Tb[clamp(h[2] + 14, 0, SB_C - 1)], p2 = P(h[0], h[1], T2, 300 + k); labAtom(ctx, p2[0], p2[1], d, mt.botEl(h[2], -1), T2); });
+    // khối trên: hàng trên bị kéo nghiêng khi còn kẹt (thấy rõ lực kéo căng)
+    var topP = {};
+    for (r = ST_R - 1; r >= 0; r--) for (c = 0; c < ST_C; c++) {
+      var Tt = LAB.Tt[r * ST_C + c], sh = LAB.slip ? 0 : lag * r / (ST_R - 1) * 0.6;
+      var xt = wrapT(c + 0.5 * ((r + 1) % 2) + LAB.X) + sh;
+      if (Math.abs(xt) > 15) continue;
+      var pt = P(xt, yT - r * 0.866, Tt, c * 5 + r + 100);
+      labAtom(ctx, pt[0], pt[1], d, mt.topEl(c, r), Tt);
+    }
+    G.ha.forEach(function (j, k) {
+      var Ta = LAB.Tt[j], xa = wrapT(j + LAB.X);
+      if (Math.abs(xa) > 15) return;
+      var pa = P(xa, yT + 0.866, Ta, 500 + k); labAtom(ctx, pa[0], pa[1], d, mt.topEl(j, -1), Ta);
+    });
+    if (LAB.mat === 'da') { // lớp nước mỏng chen giữa
+      for (i = 0; i < 16; i++) {
+        var wx = wrapT(i * 2.1 + LAB.X * 0.5) * 0.9, wy = yT * 0.5 + 0.35 + Math.sin(now * 3 + i) * 0.08;
+        ctx.globalAlpha = 0.85; ctx.drawImage(getSprite(palOf('O')), cx + wx * a - d * 0.4, y0 + wy * a - d * 0.4, d * 0.8, d * 0.8); ctx.globalAlpha = 1;
+      }
+    }
+    // chỗ hai đám mây electron ép vào nhau + sợi lực hút
+    var tense = LAB.slip ? 0 : clamp(lag / slipLen, 0, 1);
+    ctx.globalCompositeOperation = 'lighter';
+    slideContacts(G).forEach(function (q) {
+      var dist = Math.hypot(q[2] - q[4], q[3] - q[5]), sq = clamp((1.2 - dist) / 0.35, 0, 1);
+      var mx = cx + q[0] * a, my = y0 + q[1] * a, gl = ctx.createRadialGradient(mx, my, 0, mx, my, 0.55 * a);
+      gl.addColorStop(0, 'rgba(210,245,255,' + (0.35 + 0.5 * sq) + ')'); gl.addColorStop(1, 'rgba(120,200,255,0)');
+      ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(mx, my, 0.55 * a, 0, 6.2832); ctx.fill();
+      if (!LAB.slip && LAB.mat !== 'da') {
+        ctx.strokeStyle = 'rgba(255,' + Math.round(225 - 120 * tense) + ',' + Math.round(120 - 90 * tense) + ',' + (0.55 + 0.4 * tense) + ')';
+        ctx.lineWidth = Math.max(1.2, (0.09 - 0.05 * tense) * a); ctx.setLineDash([0.12 * a, 0.08 * a]);
+        ctx.beginPath(); ctx.moveTo(cx + q[2] * a, y0 + q[3] * a); ctx.lineTo(cx + q[4] * a, y0 + q[5] * a); ctx.stroke(); ctx.setLineDash([]);
+      }
+    });
+    // vòng sóng rung lan ra
+    LAB.ripples.forEach(function (rp) {
+      var age = now - rp.t, R = age * 5 * a, al = Math.max(0, 0.5 * rp.E * (1 - age / 1.5));
+      ctx.strokeStyle = 'rgba(255,190,120,' + al + ')'; ctx.lineWidth = Math.max(1.5, 0.12 * a);
+      ctx.beginPath(); ctx.arc(cx + rp.x * a, y0 + rp.y * a, R, 0, 6.2832); ctx.stroke();
+    });
+    ctx.globalCompositeOperation = 'source-over';
+    if (now - LAB.tach < 0.5) labText(ctx, LAB.mat === 'da' ? 'trượt!' : 'tách!', cx, y0 + (yT * 0.5 - 1.6) * a, 0.034 * M, 'rgba(255,235,170,' + (1 - (now - LAB.tach) / 0.5) + ')');
+    if (LAB.speed > 0.03) labArrow(ctx, cx + 0.08 * M, v.cy - 0.3 * M, cx + 0.08 * M + (0.06 + 0.2 * LAB.speed) * M, v.cy - 0.3 * M, 0.02 * M, 'rgba(255,255,255,0.85)');
+    labText(ctx, (LAB.mat === 'su' ? 'Đế cao su' : LAB.mat === 'da' ? 'Lưỡi trượt bằng sắt' : LAB.mat === 'kl' ? 'Thanh kim loại' : 'Khối gỗ') + ' (đang trượt)', cx - 0.22 * M, v.cy - 0.3 * M, 0.03 * M);
+    labText(ctx, LAB.mat === 'da' ? 'Mặt băng' : 'Mặt bàn gỗ', cx - 0.22 * M, v.cy + 0.45 * M, 0.03 * M);
+    labThermo(ctx, Math.min(cx + 0.42 * M, v.W - 0.06 * M), v.cy + 0.06 * M, M);
+  }
+  // ---------- vệt nóng loang trong vật ở tầng "Hai mặt gồ ghề" ----------
+  var HB = 256, heatCvB = null, heatCvT = null;
+  function heatBand(arr, flip, cv) {
+    if (!cv) { cv = document.createElement('canvas'); cv.width = HB; cv.height = 48; }
+    var g = cv.getContext('2d'), im = g.createImageData(HB, 48), D = im.data;
+    for (var x = 0; x < HB; x++) {
+      var h = arr[x], col = heatRGB(0.3 + h * 1.1);
+      for (var y = 0; y < 48; y++) {
+        var t = (flip ? 47 - y : y) / 47, al = Math.min(1, h * 2) * 0.9 * Math.pow(1 - t, 1.4 - 0.9 * Math.min(1, h)), o = (y * HB + x) * 4;
+        D[o] = col[0]; D[o + 1] = col[1]; D[o + 2] = col[2]; D[o + 3] = Math.round(255 * al);
+      }
+    }
+    g.putImageData(im, 0, 0);
+    return cv;
+  }
+  // ---------- TĨNH ĐIỆN: chà bóng bay vào tóc ----------
+  function staticReset() { LAB.q = 0; LAB.flights = []; LAB.lost = new Uint8Array(SB_C); LAB.got = new Uint8Array(SB_C); LAB.cha = 0; LAB.near = 0.3; LAB.spark = -9; LAB.spawn = 0; LAB.leak = 0; LAB.zap = 0; }
+  function hairEl(c, r) { var k = (((c * 3 + r * 2) % 7) + 7) % 7; return k === 0 ? 'N' : k === 3 ? 'O' : k === 5 && r === 1 ? 'S' : 'C'; }
+  function balloonEl(c, r) { return (((c + r * 2) % 3) + 3) % 3 === 1 ? 'H' : 'C'; }
+  function balloonShift(now) { return Math.sin(now * 7) * 0.9 * LAB.cha; }
+  function addCharge(n) {
+    for (var k = 0; k < n; k++) {
+      LAB.q = Math.min(60, LAB.q + 1);
+      var free = [], i; for (i = 4; i < SB_C - 4; i++) if (!LAB.lost[i]) free.push(i);
+      if (free.length) LAB.lost[free[Math.floor(Math.random() * free.length)]] = 1;
+      free = []; for (i = 4; i < SB_C - 4; i++) if (!LAB.got[i]) free.push(i);
+      if (free.length) LAB.got[free[Math.floor(Math.random() * free.length)]] = 1;
+    }
+  }
+  function dropCharge(n) {
+    for (var k = 0; k < n && LAB.q > 0; k++) {
+      LAB.q--;
+      var on = [], i; for (i = 0; i < SB_C; i++) if (LAB.lost[i]) on.push(i); if (on.length > LAB.q) LAB.lost[on[Math.floor(Math.random() * on.length)]] = 0;
+      on = []; for (i = 0; i < SB_C; i++) if (LAB.got[i]) on.push(i); if (on.length > LAB.q) LAB.got[on[Math.floor(Math.random() * on.length)]] = 0;
+    }
+  }
+  function staticStep(dt, now, here) {
+    if (LAB.q === undefined) staticReset();
+    if (here === 'nhay-electron' && LAB.cha > 0.05 && LAB.q < 60) {
+      LAB.spawn += LAB.cha * 5 * dt;
+      while (LAB.spawn >= 1) {
+        LAB.spawn--;
+        var free = []; for (var i = 5; i < SB_C - 5; i++) if (!LAB.lost[i]) free.push(i);
+        var c = free.length ? free[Math.floor(Math.random() * free.length)] : 5 + Math.floor(Math.random() * (SB_C - 10));
+        LAB.lost[c] = 1;
+        LAB.flights.push({ c: c, j: c + Math.round((Math.random() - 0.5) * 2), t: now });
+      }
+    }
+    for (var f = LAB.flights.length - 1; f >= 0; f--) if (now - LAB.flights[f].t > 0.5) {
+      var fl = LAB.flights[f]; LAB.flights.splice(f, 1);
+      LAB.q = Math.min(60, LAB.q + 1); LAB.got[clamp(fl.j, 0, SB_C - 1)] = 1;
+      if (now - LAB.zap > 0.08) { LAB.zap = now; SND.lab('snap', 0.15); }
+    }
+    if (LAB.cha < 0.05) { LAB.leak += dt; if (LAB.leak > 5) { LAB.leak = 0; dropCharge(1); } } else LAB.leak = 0;
+    if (here === 'toc-dung' && LAB.near > 0.92 && LAB.q > 15 && now - LAB.spark > 1.5) {
+      LAB.spark = now; dropCharge(Math.round(LAB.q * 0.7)); SND.lab('snap', 1); SND.lab('sizzle', 0.4);
+    }
+  }
+  function drawStaticAtoms(ctx, v, s, now) {
+    if (!LAB) labReset(); if (LAB.q === undefined) staticReset();
+    bg(ctx, v, '#0b0e22');
+    var M = v.M * s, cx = v.cx, a = 0.085 * M, d = LAB_ATOM_D * a, y0 = v.cy + 0.12 * M, sh = balloonShift(now), r, c;
+    function jit(seed) { return Math.sin(now * 22 + seed * 1.9) * 0.03 * a; }
+    // tóc (dưới)
+    for (r = 2; r >= 0; r--) for (c = 0; c < SB_C; c++) {
+      var x = cx + (c - 14 + 0.5 * (r % 2)) * a + jit(c + r * 31), y = y0 + r * 0.866 * a + jit(c * 3 + r);
+      labAtom(ctx, x, y, d, hairEl(c, r), 0);
+      if (r === 0 && LAB.lost[c]) labText(ctx, '+', x, y - 0.02 * M, 0.04 * M, '#ffb36b');
+    }
+    // bóng cao su (trên), chà qua lại
+    var yb = y0 - 1.25 * a;
+    for (r = 2; r >= 0; r--) for (c = 0; c < SB_C; c++) {
+      var xb = cx + (c - 14 + 0.5 * ((r + 1) % 2) + sh) * a + jit(c + r * 17 + 200), ybb = yb - r * 0.866 * a + jit(c * 5 + r + 200);
+      labAtom(ctx, xb, ybb, d, balloonEl(c, r), 0);
+      if (r === 0 && LAB.got[c]) {
+        var ph = now * 5 + c;
+        ctx.fillStyle = 'rgba(170,235,255,0.95)'; ctx.beginPath(); ctx.arc(xb + Math.cos(ph) * 0.25 * a, ybb + Math.sin(ph) * 0.25 * a, Math.max(2, 0.07 * a), 0, 6.2832); ctx.fill();
+        labText(ctx, '−', xb, ybb - 0.02 * M, 0.045 * M, '#9fe0ff');
+      }
+    }
+    // electron đang nhảy
+    LAB.flights.forEach(function (fl) {
+      var t = clamp((now - fl.t) / 0.5, 0, 1), x1 = cx + (fl.c - 14) * a, y1 = y0, x2 = cx + (fl.j - 14 + 0.5 + sh) * a, y2 = yb;
+      var x = x1 + (x2 - x1) * t, y = y1 + (y2 - y1) * t - Math.sin(t * Math.PI) * 0.5 * a;
+      var g = ctx.createRadialGradient(x, y, 0, x, y, 0.35 * a);
+      g.addColorStop(0, 'rgba(220,250,255,1)'); g.addColorStop(0.4, 'rgba(120,210,255,0.8)'); g.addColorStop(1, 'rgba(80,170,255,0)');
+      ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 0.35 * a, 0, 6.2832); ctx.fill(); ctx.globalCompositeOperation = 'source-over';
+    });
+    if (LAB.cha > 0.05) {
+      labArrow(ctx, cx - 0.12 * M, v.cy - 0.36 * M, cx - 0.32 * M, v.cy - 0.36 * M, 0.016 * M, 'rgba(255,255,255,0.7)');
+      labArrow(ctx, cx + 0.12 * M, v.cy - 0.36 * M, cx + 0.32 * M, v.cy - 0.36 * M, 0.016 * M, 'rgba(255,255,255,0.7)');
+    }
+    labText(ctx, 'Bóng cao su: ' + (LAB.q ? '−' + LAB.q + ' (thừa electron)' : 'chưa có điện'), cx, v.cy - 0.3 * M, 0.032 * M, '#bfe4ff');
+    labText(ctx, 'Tóc: ' + (LAB.q ? '+' + LAB.q + ' (thiếu electron)' : 'chưa có điện'), cx, v.cy + 0.44 * M, 0.032 * M, '#ffcf9a');
+  }
+  function drawHairStatic(ctx, v, s, now) {
+    if (!LAB) labReset(); if (LAB.q === undefined) staticReset();
+    velvet(ctx, v);
+    var M = v.M * s, cx = v.cx, cy = v.cy, f = Math.min(1, LAB.q / 25), objM = hairObjMode, near = LAB.near, i;
+    var hx = cx, hy = cy + 0.62 * M, hr = 0.42 * M;
+    var bx = cx + 0.04 * M, by = cy - 0.48 * M + near * 0.36 * M, brx = 0.16 * M, bry = 0.19 * M;
+    // đầu
+    var sk = ctx.createRadialGradient(hx - 0.1 * M, hy - 0.2 * M, 0.05 * M, hx, hy, hr * 1.1);
+    sk.addColorStop(0, '#f6cfae'); sk.addColorStop(1, '#d9a07e');
+    ctx.fillStyle = sk; ctx.beginPath(); ctx.arc(hx, hy, hr, 0, 6.2832); ctx.fill();
+    // tóc
+    var R = mulberry32(17), strands = [];
+    for (i = 0; i < 90; i++) {
+      var ang = -Math.PI * (0.1 + 0.8 * R()), L = (0.2 + 0.08 * R()) * M, side = Math.cos(ang) < 0 ? -1 : 1;
+      var x0 = hx + Math.cos(ang) * hr * 0.97, y0 = hy + Math.sin(ang) * hr * 0.97;
+      var rest = ang + side * 1.45, out = ang + (R() - 0.5) * 0.5 * f;
+      var dir = rest + (out - rest) * (0.15 + 0.85 * f);
+      // bị bóng hút
+      var tx = x0 + Math.cos(dir) * L, ty = y0 + Math.sin(dir) * L, pull = f * (0.25 + 0.75 * near) * Math.max(0, 1 - Math.hypot(tx - bx, ty - by) / (0.75 * M));
+      var toB = Math.atan2(by - y0, bx - x0), dd = Math.atan2(Math.sin(toB - dir), Math.cos(toB - dir));
+      dir += dd * Math.min(0.9, pull * 2.2);
+      dir += Math.sin(now * 2 + i) * 0.03 * f;
+      strands.push([x0, y0, dir, L, rest]);
+    }
+    ctx.lineCap = 'round';
+    strands.forEach(function (q, k) {
+      var mid = q[4] + (q[2] - q[4]) * 0.65, x1 = q[0] + Math.cos(mid) * q[3] * 0.5, y1 = q[1] + Math.sin(mid) * q[3] * 0.5;
+      var x2 = q[0] + Math.cos(q[2]) * q[3], y2 = q[1] + Math.sin(q[2]) * q[3];
+      ctx.strokeStyle = k % 3 ? '#3b2a20' : '#5a3d2a'; ctx.lineWidth = Math.max(1.2, 0.006 * M);
+      ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.quadraticCurveTo(x1, y1, x2, y2); ctx.stroke();
+      if (!objM && f > 0.2 && k % 6 === 0) labText(ctx, '+', x2, y2, 0.028 * M, '#ffb36b');
+      q.push(x2, y2);
+    });
+    // bóng bay
+    ctx.strokeStyle = 'rgba(230,230,240,0.6)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(bx + 0.02 * M, by - bry - 0.02 * M); ctx.quadraticCurveTo(bx + 0.1 * M, by - bry - 0.2 * M, bx + 0.05 * M, -10); ctx.stroke();
+    var bg2 = ctx.createRadialGradient(bx - brx * 0.35, by - bry * 0.4, brx * 0.1, bx, by, bry * 1.1);
+    bg2.addColorStop(0, '#ff9aa8'); bg2.addColorStop(0.5, '#e8344f'); bg2.addColorStop(1, '#a5122b');
+    ctx.fillStyle = bg2; ctx.beginPath(); ctx.ellipse(bx, by, brx, bry, 0, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = '#a5122b'; ctx.beginPath(); ctx.moveTo(bx - 0.02 * M, by - bry - 0.005 * M); ctx.lineTo(bx + 0.02 * M, by - bry - 0.005 * M); ctx.lineTo(bx, by - bry + 0.02 * M); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.beginPath(); ctx.ellipse(bx - brx * 0.45, by - bry * 0.45, brx * 0.16, bry * 0.22, -0.5, 0, 6.2832); ctx.fill();
+    var nm = Math.min(18, LAB.q), RR = mulberry32(3);
+    if (objM) nm = 0;
+    for (i = 0; i < nm; i++) { var aa = RR() * 6.2832, rr = Math.sqrt(RR()) * 0.75; labText(ctx, '−', bx + Math.cos(aa) * brx * rr, by + Math.sin(aa) * bry * rr, 0.036 * M, '#cfeeff'); }
+    // tia lửa phóng điện
+    var sa = now - LAB.spark;
+    if (sa < 0.35) {
+      var best = null; strands.forEach(function (q) { var dq = Math.hypot(q[5] - bx, q[6] - by); if (!best || dq < best[0]) best = [dq, q[5], q[6]]; });
+      if (best) {
+        ctx.globalCompositeOperation = 'lighter';
+        for (var pass = 0; pass < 2; pass++) {
+          ctx.strokeStyle = pass ? 'rgba(255,255,255,' + (1 - sa / 0.35) + ')' : 'rgba(140,200,255,' + (0.8 - sa / 0.45) + ')'; ctx.lineWidth = pass ? 2 : 7;
+          ctx.beginPath(); ctx.moveTo(bx, by + bry * 0.95);
+          for (var k2 = 1; k2 < 7; k2++) { var t2 = k2 / 7; ctx.lineTo(bx + (best[1] - bx) * t2 + Math.sin(k2 * 12.9 + LAB.spark) * 0.025 * M, by + bry * 0.95 + (best[2] - by - bry * 0.95) * t2); }
+          ctx.lineTo(best[1], best[2]); ctx.stroke();
+        }
+        ctx.globalCompositeOperation = 'source-over';
+        labText(ctx, 'Tách!', bx + 0.22 * M, by + 0.12 * M, 0.04 * M, '#ffffff');
+      }
+    }
+    if (!objM) labText(ctx, LAB.q ? 'Bóng: −' + LAB.q : 'Bóng chưa có điện', bx + 0.34 * M, by, 0.032 * M, '#cfeeff');
+  }
+  function capStaticAtoms() {
+    var n = ' Đã có ' + LAB.q + ' electron nhảy sang bóng.';
+    if (LAB.cha < 0.05) return 'Phóng tới chỗ bóng cao su (trên) chạm tóc (dưới). Mỗi quả cầu mờ là một nguyên tử. Tóc giữ electron ở lớp ngoài khá lỏng, cao su thì giữ chặt hơn. Kéo thanh "Chà" (hoặc xoa tay trước camera) để chà bóng vào tóc!' + n;
+    return 'Đang chà: các chấm xanh sáng là electron bứt khỏi nguyên tử của tóc, nhảy sang bóng vì cao su "giữ" electron chặt hơn. Bóng thừa electron nên mang điện âm (−), tóc thiếu electron nên mang điện dương (+). Thật ra mỗi lần chà có hàng tỉ electron — game vẽ ít cho dễ nhìn.' + n;
+  }
+  function capHair() {
+    var sa = performance.now() / 1000 - LAB.spark;
+    if (sa >= 0 && sa < 3) return 'Tách! Electron từ bóng nhảy ngược về tóc qua không khí, làm không khí nóng sáng lên thành tia lửa tí hon — một tia sét thu nhỏ! Bóng mất bớt điện nên tóc xẹp xuống. Chà thêm để làm lại.';
+    if (LAB.q < 3) return 'Tóc đang nằm yên, bóng chưa có điện. Bấm "Chà bóng vào tóc" (hoặc phóng xuống tầng nguyên tử để tự chà), rồi kéo thanh đưa bóng lại gần xem!';
+    if (LAB.near < 0.5) return 'Mỗi sợi tóc giờ đều thiếu electron, cùng mang điện dương (+). Cùng dấu thì đẩy nhau, nên các sợi tóc xòe ra, dựng đứng. Kéo thanh để đưa bóng lại gần nhé!';
+    return 'Bóng thừa electron (−), tóc thiếu electron (+): khác dấu thì hút nhau — tóc vươn theo quả bóng! Đưa sát hẳn vào có thể nghe "tách" và thấy tia lửa nhỏ.';
+  }
+  var hairObjMode = false;
+  function drawBalloonObj(ctx, v, s, now) {
+    if (!LAB) labReset(); if (LAB.q === undefined) staticReset();
+    var q = LAB.q, n = LAB.near, sp = LAB.spark;
+    LAB.q = 25; LAB.near = 0.6; LAB.spark = -9; hairObjMode = true;
+    drawHairStatic(ctx, v, s * 0.8, now);
+    hairObjMode = false; LAB.q = q; LAB.near = n; LAB.spark = sp;
   }
   function drawHandTableObj(ctx, v, s, now) {
     velvet(ctx, v);
     var M = v.M * s, cx = v.cx, cy = v.cy, k;
-    var ty = cy - 0.05 * M;
-    var g = ctx.createLinearGradient(0, ty, 0, v.H);
-    g.addColorStop(0, '#b47c48'); g.addColorStop(1, '#7c4f2a');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(cx - 2 * M, v.H + M); ctx.lineTo(cx - 0.9 * M, ty); ctx.lineTo(cx + 0.9 * M, ty); ctx.lineTo(cx + 2 * M, v.H + M); ctx.closePath(); ctx.fill();
+    var g = ctx.createLinearGradient(0, cy, 0, cy + 0.5 * M);
+    g.addColorStop(0, '#c48a55'); g.addColorStop(1, '#8a5a32');
+    ctx.fillStyle = g; ctx.fillRect(0, cy, v.W, 0.42 * M);
+    ctx.fillStyle = '#6e4626'; ctx.fillRect(0, cy + 0.42 * M, v.W, 0.04 * M);
     ctx.strokeStyle = 'rgba(70,40,20,0.35)'; ctx.lineWidth = Math.max(1, 0.004 * M);
-    for (k = 0; k < 9; k++) { var yy = ty + (0.04 + k * k * 0.012) * M; ctx.beginPath(); ctx.moveTo(cx - 1.4 * M, yy); ctx.bezierCurveTo(cx - 0.4 * M, yy - 0.02 * M, cx + 0.3 * M, yy + 0.02 * M, cx + 1.4 * M, yy); ctx.stroke(); }
-    // bàn tay úp
-    var hx = cx + Math.sin(now * 1.6) * 0.04 * M, hy = cy + 0.14 * M, sk = ctx.createLinearGradient(0, hy - 0.15 * M, 0, hy + 0.15 * M);
+    for (k = 0; k < 8; k++) { var yy = cy + (0.04 + k * 0.05) * M; ctx.beginPath(); ctx.moveTo(0, yy); ctx.bezierCurveTo(v.W * 0.3, yy - 0.01 * M, v.W * 0.6, yy + 0.012 * M, v.W, yy); ctx.stroke(); }
+    // bàn tay nhìn ngang, úp sát mặt bàn
+    var hx = cx - 0.05 * M + Math.sin(now * 1.6) * 0.03 * M, sk = ctx.createLinearGradient(0, cy - 0.2 * M, 0, cy);
     sk.addColorStop(0, '#f3c9a8'); sk.addColorStop(1, '#d39a76');
-    ctx.fillStyle = 'rgba(40,20,10,0.25)'; ctx.beginPath(); ctx.ellipse(hx + 0.02 * M, hy + 0.1 * M, 0.34 * M, 0.07 * M, 0, 0, 6.2832); ctx.fill();
     ctx.fillStyle = sk;
-    ctx.beginPath(); ctx.roundRect(hx - 0.2 * M, hy - 0.1 * M, 0.3 * M, 0.2 * M, 0.08 * M); ctx.fill();
-    for (k = 0; k < 4; k++) { ctx.beginPath(); ctx.roundRect(hx + 0.05 * M, hy - 0.1 * M + k * 0.052 * M, (0.24 - Math.abs(k - 1.3) * 0.03) * M, 0.046 * M, 0.023 * M); ctx.fill(); }
-    ctx.beginPath(); ctx.ellipse(hx - 0.12 * M, hy - 0.12 * M, 0.11 * M, 0.035 * M, -0.5, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(hx - 0.7 * M, cy - 0.26 * M); ctx.quadraticCurveTo(hx - 0.2 * M, cy - 0.24 * M, hx, cy - 0.12 * M);
+    ctx.quadraticCurveTo(hx + 0.25 * M, cy - 0.05 * M, hx + 0.42 * M, cy - 0.035 * M); ctx.quadraticCurveTo(hx + 0.47 * M, cy - 0.01 * M, hx + 0.42 * M, cy);
+    ctx.lineTo(hx - 0.7 * M, cy); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(160,100,75,0.5)'; ctx.lineWidth = Math.max(1, 0.004 * M);
+    ctx.beginPath(); ctx.moveTo(hx + 0.38 * M, cy - 0.03 * M); ctx.quadraticCurveTo(hx + 0.41 * M, cy - 0.045 * M, hx + 0.36 * M, cy - 0.05 * M); ctx.stroke();
     ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = Math.max(1.5, 0.006 * M);
-    for (k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(hx - 0.3 * M - k * 0.05 * M, hy - 0.06 * M + k * 0.05 * M); ctx.lineTo(hx - 0.42 * M - k * 0.05 * M, hy - 0.06 * M + k * 0.05 * M); ctx.stroke(); }
+    for (k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(hx - 0.75 * M - k * 0.05 * M, cy - 0.18 * M + k * 0.06 * M); ctx.lineTo(hx - 0.9 * M - k * 0.05 * M, cy - 0.18 * M + k * 0.06 * M); ctx.stroke(); }
+  }
+  function drawTouchWood(ctx, v, s) {
+    bg(ctx, v, '#1a1010');
+    var M = v.M * s, cx = v.cx, cy = v.cy, r = mulberry32(9), k, x;
+    var g = ctx.createLinearGradient(0, cy, 0, v.H);
+    g.addColorStop(0, '#b67d48'); g.addColorStop(1, '#7c4f2a');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, v.H);
+    for (x = 0; x <= v.W; x += 6) ctx.lineTo(x, cy + 0.004 * M + Math.sin(x / M * 40) * 0.006 * M + Math.sin(x / M * 97) * 0.003 * M);
+    ctx.lineTo(v.W, v.H); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(60,32,15,0.45)'; ctx.lineWidth = Math.max(1, 0.006 * M);
+    for (k = 0; k < 14; k++) { var yy = cy + (0.04 + k * 0.035) * M; ctx.beginPath(); for (x = 0; x <= v.W; x += 8) ctx.lineTo(x, yy + Math.sin(x / M * 6 + k) * 0.01 * M); ctx.stroke(); }
+    for (k = 0; k < 30; k++) { ctx.fillStyle = 'rgba(70,38,18,0.5)'; ctx.beginPath(); ctx.ellipse(r() * v.W, cy + (0.05 + r() * 0.45) * M, (0.01 + r() * 0.02) * M, 0.004 * M, 0, 0, 6.2832); ctx.fill(); }
+    var sk = ctx.createLinearGradient(0, 0, 0, cy);
+    sk.addColorStop(0, '#d9997a'); sk.addColorStop(1, '#f0c3a3');
+    ctx.fillStyle = sk; ctx.beginPath(); ctx.moveTo(0, 0);
+    for (x = 0; x <= v.W; x += 6) ctx.lineTo(x, cy - 0.004 * M - Math.abs(Math.sin(x / M * 23)) * 0.012 * M);
+    ctx.lineTo(v.W, 0); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(160,95,70,0.45)'; ctx.lineWidth = Math.max(1, 0.006 * M);
+    for (k = 0; k < 10; k++) { var y2 = cy - (0.05 + k * 0.045) * M; ctx.beginPath(); for (x = 0; x <= v.W; x += 8) ctx.lineTo(x, y2 + Math.sin(x / M * 23) * 0.012 * M); ctx.stroke(); }
   }
   function drawSpoonsObj(ctx, v, s, now) {
     velvet(ctx, v);
-    var M = v.M * s, cx = v.cx, cy = v.cy + 0.1 * M, k;
-    var sp = [['#c9d0d8', '#8e98a3', -0.5], ['#c9935a', '#8a5a32', 0], ['#5aa0ee', '#2f6cb8', 0.5]];
-    sp.forEach(function (q, i) { // cán thìa thò ra khỏi cốc
-      ctx.save(); ctx.translate(cx + (i - 1) * 0.09 * M, cy - 0.1 * M); ctx.rotate(q[2] * 0.5);
-      var g = ctx.createLinearGradient(-0.02 * M, 0, 0.02 * M, 0); g.addColorStop(0, q[1]); g.addColorStop(0.5, q[0]); g.addColorStop(1, q[1]);
-      ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(-0.018 * M, -0.42 * M, 0.036 * M, 0.42 * M, 0.018 * M); ctx.fill();
-      ctx.restore();
-    });
-    var cg = ctx.createLinearGradient(cx - 0.22 * M, 0, cx + 0.22 * M, 0);
-    cg.addColorStop(0, 'rgba(200,225,255,0.35)'); cg.addColorStop(0.5, 'rgba(240,250,255,0.18)'); cg.addColorStop(1, 'rgba(200,225,255,0.35)');
-    ctx.fillStyle = 'rgba(255,140,80,0.25)'; ctx.beginPath(); ctx.roundRect(cx - 0.2 * M, cy - 0.06 * M, 0.4 * M, 0.34 * M, 0.04 * M); ctx.fill();
-    ctx.fillStyle = cg; ctx.beginPath(); ctx.roundRect(cx - 0.22 * M, cy - 0.12 * M, 0.44 * M, 0.42 * M, 0.05 * M); ctx.fill();
-    ctx.strokeStyle = 'rgba(230,240,255,0.6)'; ctx.lineWidth = Math.max(1.5, 0.006 * M); ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = Math.max(1.5, 0.008 * M);
-    for (k = 0; k < 3; k++) { // hơi nước
-      var t = (now * 0.35 + k * 0.33) % 1, x = cx + (k - 1) * 0.12 * M;
-      ctx.globalAlpha = Math.sin(t * Math.PI) * 0.8;
-      ctx.beginPath(); for (var q = 0; q < 12; q++) ctx.lineTo(x + Math.sin(q * 0.8 + now * 2 + k) * 0.025 * M, cy - 0.16 * M - (t * 0.25 + q * 0.018) * M); ctx.stroke();
+    var M = v.M * s, cx = v.cx, cy = v.cy, k;
+    var cols = [['#d5dbe2', '#8e98a3'], ['#d9a46a', '#8a5a32'], ['#6aaef5', '#2f6cb8']];
+    var xL = cx - 0.36 * M, xR = cx + 0.42 * M, th = 0.05 * M;
+    // nến
+    ctx.fillStyle = '#efe6d2'; ctx.fillRect(xL - 0.07 * M, cy + 0.26 * M, 0.1 * M, 0.26 * M);
+    for (k = 0; k < 3; k++) {
+      var fh = (0.5 + 0.03 * Math.sin(now * 8 + k)) * M, fx = xL - 0.02 * M, fy = cy + 0.25 * M;
+      var fg = ctx.createRadialGradient(fx, fy - fh * 0.25, 0, fx, fy - fh * 0.4, fh * 0.6);
+      fg.addColorStop(0, 'rgba(255,250,200,0.95)'); fg.addColorStop(0.4, 'rgba(255,170,60,0.7)'); fg.addColorStop(1, 'rgba(255,80,20,0)');
+      ctx.fillStyle = fg; ctx.beginPath(); ctx.ellipse(fx, fy - fh * 0.5, 0.07 * M, fh * 0.55, 0, 0, 6.2832); ctx.fill();
     }
-    ctx.globalAlpha = 1;
+    cols.forEach(function (c, i) {
+      var y = cy + (i - 1) * 0.15 * M, g = ctx.createLinearGradient(0, y - th / 2, 0, y + th / 2);
+      g.addColorStop(0, c[0]); g.addColorStop(1, c[1]);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(xL - 0.1 * M, y - th / 2, xR - xL + 0.1 * M, th, th / 3); ctx.fill();
+    });
   }
   function drawHeatRods(ctx, v, s, now) {
     if (!LAB) labReset();
@@ -1316,11 +1667,7 @@
         ctx.lineTo(q[0], q[1]); ctx.stroke();
       }
       for (i = 0; i < CH_N; i++) {
-        var base = row ? [205, 160, 110] : [160, 170, 185], m = clamp(E[i] * 1.1, 0, 1), hc = heatRGB(0.3 + E[i] * 1.1);
-        var c = [0, 1, 2].map(function (j) { return Math.round(base[j] + (hc[j] - base[j]) * m); });
-        var g = ctx.createRadialGradient(pos[i][0] - r0 * 0.35, pos[i][1] - r0 * 0.35, r0 * 0.1, pos[i][0], pos[i][1], r0);
-        g.addColorStop(0, 'rgb(' + c.map(function (u) { return Math.min(255, u + 60); }) + ')'); g.addColorStop(1, 'rgb(' + c + ')');
-        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(pos[i][0], pos[i][1], r0, 0, 6.2832); ctx.fill();
+        labAtom(ctx, pos[i][0], pos[i][1], LAB_ATOM_D * a, row ? (i % 3 === 1 ? 'O' : 'C') : 'Fe', E[i] * 1.3);
       }
       if (row === 0) { // electron tự do của kim loại
         for (i = 0; i < 16; i++) {
@@ -1337,16 +1684,18 @@
   function labLv(o, list) { return [objLevel(o)].concat(list); }
   var LAB_TOUCH = { key: 'push', label: 'Ấn mạnh hơn', lo: '👆', hi: '💪' };
   var LAB_SLIDE = { key: 'speed', label: 'Kéo trượt', lo: '🐢', hi: '🐇', chips: true };
+  var LAB_CHA = { key: 'cha', label: 'Chà', lo: '✋', hi: '💨' };
+  var LAB_NEAR = { key: 'near', label: 'Đưa bóng lại gần', lo: '⬆️', hi: '🎈', charge: true };
   var LAB_FIRE = { key: 'fire', label: 'Lửa', lo: '🕯️', hi: '🔥', reset: true };
   var LAB_OBJECTS = [
     { id: 'hai-ngon', name: 'Hai ngón tay chạm nhau', title: 'Hai ngón tay có chạm được nhau?', short: 'đầu ngón tay', mat: 'labTay', frame: 0.08, draw: drawTwoFingersObj,
       cap: 'Chạm hai đầu ngón tay vào nhau. Con chắc chắn chúng đã chạm nhau chưa? Phóng to tới tận nguyên tử để kiểm tra nhé!',
-      pObj: 'Ảnh chụp cận cảnh hai ngón tay trỏ của một bạn nhỏ chìa ra từ hai bên trái và phải, đầu ngón tay gần như chạm nhau ở chính giữa khung hình, chỉ cách một khe sáng rất mảnh. Nền vải nhung xanh thẫm, ánh sáng dịu, da tay chân thực. Ảnh vuông 1:1, sắc nét, không có chữ.',
-      pSurf: 'Ảnh macro cực gần đầu ngón tay người: các đường vân tay cong đồng tâm nổi rõ, giữa các gờ vân có lỗ chân lông li ti và vài giọt mồ hôi nhỏ lấp lánh. Kín toàn bộ khung hình, tông da hồng ấm. Ảnh vuông 1:1, sắc nét, không có chữ.',
+      pObj: 'Ảnh chụp cận cảnh hai ngón tay trỏ của một bạn nhỏ: một ngón từ phía trên chỉ thẳng xuống, một ngón từ phía dưới chỉ thẳng lên, hai đầu ngón tay gần như chạm nhau đúng ở tâm khung hình, chỉ cách một khe sáng rất mảnh nằm ngang. Hai ngón tay thẳng hàng theo chiều dọc. Nền vải nhung xanh thẫm, ánh sáng dịu, da tay chân thực. Ảnh vuông 1:1, sắc nét, không có chữ.',
+      pSurf: 'Ảnh macro cực gần chỗ hai đầu ngón tay sắp chạm nhau: nửa trên khung hình là da đầu ngón tay phía trên, nửa dưới là da đầu ngón tay phía dưới, cả hai đều thấy rõ các đường vân tay cong và lỗ chân lông li ti. Giữa hai mảng da là một khe sáng rất mảnh nằm ngang, chạy ngang đúng giữa khung hình. Tông da hồng ấm, kín toàn bộ khung hình. Ảnh vuông 1:1, sắc nét, không có chữ.',
       lv: function (o) {
         return labLv(o, [
           L({ id: 'be-mat', kind: 'surface', name: 'Vân tay', frame: 0.004, img: true, draw: drawFingerprint, view: 'micro', prompt: o.pSurf,
-            cap: 'Đầu ngón tay đầy những gờ vân cong và lỗ mồ hôi li ti. Ngay dưới da có hàng nghìn đầu dây thần kinh cảm nhận lực ấn — nhờ đó con biết mình đang "chạm" vào thứ gì. Nhưng có thật là chạm không?' }),
+            cap: 'Hai đầu ngón tay áp sát nhau: vân tay của ngón trên và ngón dưới gần như khít vào nhau ở giữa. Ngay dưới da có hàng nghìn đầu dây thần kinh cảm nhận lực ấn — nhờ đó con biết mình đang "chạm". Nhưng có thật là chạm không? Phóng tiếp vào khe ở giữa!' }),
           L({ id: 'electron', kind: 'lab', name: 'Mây electron đẩy nhau', frame: 1.2e-9, draw: drawTouchAtoms, lab: LAB_TOUCH, capFn: capTouch,
             fixed: 'Tầng này luôn vẽ bằng code: kéo thanh "Ấn mạnh hơn" để ép hai đám mây electron.' })
         ]);
@@ -1357,29 +1706,49 @@
         'electron': [['vl', 'Điện cùng dấu thì đẩy nhau, khác dấu thì hút nhau — giống hai nam châm. Electron đều mang điện âm, nên đám mây electron của tay con và của vật luôn đẩy nhau.'], ['vl', 'Lực đẩy tăng rất nhanh khi hai đám mây sát lại. Vì thế ghế đỡ được người ngồi, sàn nhà đỡ được bước chân, và tay không đi xuyên qua bàn.'], ['hh', 'Hạt nhân bé hơn nguyên tử khoảng 100.000 lần. Nếu nguyên tử to bằng sân bóng thì hạt nhân chỉ như hạt gạo ở giữa sân — còn lại là đám mây electron.']]
       } },
     { id: 'ma-sat', name: 'Ma sát sinh nhiệt', title: 'Ma sát từ đâu ra?', short: 'mặt bàn', mat: 'labMaSat', frame: 0.3, draw: drawHandTableObj,
-      cap: 'Xoa tay trên mặt bàn: hơi rít tay, và xoa nhanh thì thấy ấm. Lực cản ấy gọi là ma sát. Phóng to chỗ tay chạm bàn xem ma sát từ đâu ra!',
-      pObj: 'Ảnh chụp bàn tay một bạn nhỏ đang úp và xoa trượt trên mặt bàn gỗ sáng màu có vân gỗ rõ, vài vệt mờ chuyển động sau bàn tay. Nhìn chéo từ trên xuống, bàn tay ở chính giữa khung hình, nền phía sau tối màu xanh thẫm. Ảnh vuông 1:1, chân thực, sắc nét, không có chữ.',
+      cap: 'Xoa tay trên mặt bàn: hơi rít tay, và xoa nhanh thì thấy ấm. Lực cản ấy gọi là ma sát. Phóng to vào đường giáp giữa tay và mặt bàn xem ma sát từ đâu ra!',
+      pObj: 'Ảnh chụp ngang tầm mặt bàn: bàn tay một bạn nhỏ úp sát và đang xoa trượt sang phải trên mặt bàn gỗ sáng màu. Máy ảnh đặt ngang mép bàn nên mặt bàn là một dải gỗ nằm ngang ở nửa dưới khung hình, bàn tay ở nửa trên; đường tiếp xúc giữa lòng bàn tay, đầu ngón tay và mặt gỗ nằm ngang đúng giữa khung hình. Vài vệt mờ chuyển động sau bàn tay. Nền phía sau tối màu xanh thẫm. Ảnh vuông 1:1, chân thực, sắc nét, không có chữ.',
+      pSurf: 'Ảnh macro nhìn ngang, cực gần chỗ đầu ngón tay đè lên mặt bàn gỗ: nửa trên khung hình là da đầu ngón tay với vân tay nhìn nghiêng, nửa dưới là thớ gỗ với các sợi gỗ và lỗ li ti. Đường tiếp xúc giữa da và gỗ nằm ngang đúng giữa khung hình, thấy rõ da chỉ chạm gỗ ở vài chỗ, giữa có những khe tối rất nhỏ. Kín toàn bộ khung hình. Ảnh vuông 1:1, sắc nét, không có chữ.',
       lv: function (o) {
         return labLv(o, [
+          L({ id: 'cham-ban', kind: 'surface', name: 'Chỗ tay chạm bàn', frame: 0.004, img: true, draw: drawTouchWood, view: 'micro', prompt: o.pSurf,
+            cap: 'Nhìn ngang, sát tận chỗ ngón tay (trên) đè lên mặt gỗ (dưới). Trông thì áp khít, nhưng nhìn kỹ: da chỉ chạm gỗ ở vài chỗ, giữa là những khe tối li ti. Phóng tiếp vào đường giáp ranh ở giữa!' }),
           L({ id: 'go-ghe', kind: 'lab', name: 'Hai mặt gồ ghề', frame: 5e-5, draw: drawRough, view: 'micro', lab: LAB_SLIDE, capFn: capRough,
             fixed: 'Tầng này luôn vẽ bằng code: kéo trượt, đổi vật liệu và xem nhiệt độ tăng.' }),
-          L({ id: 'dinh-nhau', kind: 'lab', name: 'Nguyên tử níu nhau', frame: 1.5e-9, draw: drawStick, lab: LAB_SLIDE, capFn: capStick,
+          L({ id: 'dinh-nhau', kind: 'lab', name: 'Nguyên tử níu nhau', frame: 3e-9, draw: drawAtomSlide, lab: LAB_SLIDE, capFn: capStick,
             fixed: 'Tầng này luôn vẽ bằng code: mối hút giữa nguyên tử hai mặt kéo căng rồi đứt khi trượt.' })
         ]);
       },
       know: {
         'vat-the': [['vl', 'Ma sát là lực cản khi hai mặt cọ vào nhau. Nhờ ma sát mà con đi không bị trượt ngã, cầm được bút, và xe đạp phanh lại được.'], ['vl', 'Trời lạnh xoa hai bàn tay vào nhau thấy ấm lên: đó là ma sát biến chuyển động thành nhiệt. Người xưa cọ hai thanh gỗ thật nhanh để tạo ra lửa cũng nhờ thế.']],
+        'cham-ban': [['sh', 'Vân tay giúp ngón tay bám đồ vật, như rãnh trên lốp xe. Tay hơi ẩm thì bám tốt hơn tay quá khô — vì thế lật trang sách người ta hay chấm chút nước.'], ['vl', 'Ma sát giữa tay và vật gần như không phụ thuộc vào việc chạm rộng hay hẹp, mà phụ thuộc vào ấn mạnh hay nhẹ và hai mặt làm bằng gì.']],
         'go-ghe': [['vl', 'Hai mặt chỉ thật sự chạm nhau ở vài đỉnh nhỏ — tổng diện tích chạm thật có khi chưa bằng 1/1000 diện tích ta thấy. Ấn mạnh hơn thì các đỉnh bẹp ra, chạm nhiều hơn, ma sát lớn hơn.'], ['vl', 'Muốn giảm ma sát: bôi dầu mỡ, dùng bánh xe, hay làm mặt thật trơn như băng. Muốn tăng ma sát: dùng cao su, khía rãnh đế giày, rắc cát lên đường trơn.'], ['hh', 'Que diêm cháy được là nhờ ma sát: quẹt vào vỏ hộp, chỗ cọ nóng lên đủ để chất ở đầu que bắt lửa.']],
         'dinh-nhau': [['vl', 'Khi hai nguyên tử ở thật sát nhau, chúng hút nhau nhẹ — như hai mẩu băng dính bé xíu. Ma sát phần lớn đến từ việc phải kéo đứt hàng triệu mối hút ấy liên tục.'], ['vl', 'Nhiệt chính là nguyên tử rung. Mỗi lần mối hút đứt "tách", nguyên tử bị giật rung mạnh hơn — đó là lý do chỗ cọ nóng lên.'], ['sh', 'Chân thằn lằn có hàng triệu sợi lông siêu nhỏ, áp sát tường đến mức nguyên tử hút nhau — nhờ lực hút này mà nó bò được cả trên trần nhà!']]
       } },
+    { id: 'bong-bay-toc', name: 'Bóng bay chà tóc', title: 'Vì sao bóng bay hút tóc?', short: 'bóng bay', mat: 'labDien', frame: 0.5, draw: drawBalloonObj,
+      cap: 'Chà quả bóng bay vào tóc vài lần rồi nhấc lên: tóc dựng đứng, bay theo quả bóng! Phóng to xem chuyện gì đang xảy ra.',
+      pObj: 'Ảnh chụp một bạn nhỏ vừa chà quả bóng bay màu đỏ lên đầu rồi nhấc lên: quả bóng lơ lửng ngay phía trên đỉnh đầu ở nửa trên khung hình, mái tóc ở nửa dưới, nhiều sợi tóc dựng đứng vươn lên theo quả bóng. Khoảng trống giữa ngọn tóc và đáy quả bóng nằm đúng giữa khung hình. Thấy trán và đôi mắt cười thích thú ở mép dưới ảnh. Nền vải nhung xanh thẫm, ánh sáng dịu. Ảnh vuông 1:1, chân thực, sắc nét, không có chữ.',
+      lv: function (o) {
+        return labLv(o, [
+          L({ id: 'toc-dung', kind: 'lab', name: 'Tóc dựng đứng', frame: 0.25, draw: drawHairStatic, lab: LAB_NEAR, capFn: capHair,
+            fixed: 'Tầng này luôn vẽ bằng code: tóc xòe ra và vươn theo bóng tùy lượng điện, đưa sát thì phóng tia lửa.' }),
+          L({ id: 'nhay-electron', kind: 'lab', name: 'Electron nhảy sang bóng', frame: 3e-9, draw: drawStaticAtoms, lab: LAB_CHA, capFn: capStaticAtoms,
+            fixed: 'Tầng này luôn vẽ bằng code: chà để electron nhảy từ nguyên tử của tóc sang cao su.' })
+        ]);
+      },
+      know: {
+        'vat-the': [['vl', 'Chà hai vật khác loại vào nhau, electron có thể nhảy từ vật này sang vật kia. Vật nhận thêm electron mang điện âm, vật mất electron mang điện dương. Điện "đứng yên" trên vật như thế gọi là tĩnh điện.'], ['vl', 'Mùa hanh khô hay bị "giật" khi chạm tay nắm cửa hay lúc cởi áo len: đó cũng là tĩnh điện. Trời ẩm thì hơi nước giúp điện thoát dần đi nên ít bị.']],
+        'toc-dung': [['vl', 'Cùng dấu thì đẩy nhau, khác dấu thì hút nhau. Các sợi tóc cùng mang điện dương nên đẩy nhau xòe ra; bóng mang điện âm thì hút tóc.'], ['vl', 'Tia sét là tĩnh điện khổng lồ: đám mây tích điện rồi phóng xuống đất. Tia sét nóng tới khoảng 30.000 °C — nóng hơn cả bề mặt Mặt Trời.'], ['sh', 'Con ong bay trong không khí cũng tích điện dương, nên phấn hoa tự nhảy lên bám vào người ong!']],
+        'nhay-electron': [['hh', 'Mỗi chất giữ electron chặt lỏng khác nhau. Tóc, len, da dễ mất electron; cao su, nhựa thì dễ nhận thêm. Người ta xếp các chất thành "dãy tĩnh điện".'], ['vl', 'Chỉ electron ở lớp ngoài cùng mới nhảy được. Proton nằm sâu trong hạt nhân nên không bao giờ nhảy đi — vì thế vật nhận electron thì âm, vật mất electron thì dương.']]
+      } },
     { id: 'truyen-nhiet', name: 'Truyền nhiệt', title: 'Nhiệt đi qua vật thế nào?', short: 'thìa', mat: 'labNhiet', frame: 0.2, draw: drawSpoonsObj,
-      cap: 'Ba cái thìa: sắt, gỗ và nhựa cùng cắm trong cốc nước nóng. Lát sau sờ cán, cái nào nóng nhất? Phóng to để làm thí nghiệm!',
-      pObj: 'Ảnh chụp một cốc thủy tinh trong suốt đựng nước nóng bốc hơi nhẹ, cắm ba chiếc thìa: một thìa inox sáng bóng, một thìa gỗ màu nâu nhạt và một thìa nhựa màu xanh dương. Cốc đặt trên nền vải nhung xanh thẫm, nằm chính giữa khung hình. Ảnh vuông 1:1, chân thực, sắc nét, không có chữ.',
+      cap: 'Ba thanh dài bằng nhau: sắt, gỗ, nhựa, cùng hơ một đầu trên ngọn nến. Lát sau cầm đầu bên kia, thanh nào nóng tay nhất? Phóng to để làm thí nghiệm!',
+      pObj: 'Ảnh chụp ba thanh dài bằng nhau nằm ngang, song song, xếp cách đều từ trên xuống: trên cùng là thanh sắt xám bóng, giữa là thanh gỗ nâu nhạt, dưới cùng là thanh nhựa xanh dương. Đầu bên trái của cả ba thanh được hơ trên một ngọn nến đang cháy, đầu bên phải để trống. Thanh gỗ ở giữa nằm ngang đúng giữa khung hình, ba thanh chiếm gần hết bề ngang ảnh. Nền vải nhung xanh thẫm, ánh sáng dịu. Ảnh vuông 1:1, chân thực, sắc nét, không có chữ.',
       lv: function (o) {
         return labLv(o, [
           L({ id: 'ba-thanh', kind: 'lab', name: 'Ba thanh trên lửa', frame: 0.12, draw: drawHeatRods, lab: LAB_FIRE, capFn: capRods,
             fixed: 'Tầng này luôn vẽ bằng code: nhiệt lan dọc từng thanh theo độ dẫn nhiệt thật (tua nhanh thời gian).' }),
-          L({ id: 'rung-truyen', kind: 'lab', name: 'Nguyên tử truyền rung', frame: 2e-9, draw: drawChain, lab: LAB_FIRE, capFn: capChain,
+          L({ id: 'rung-truyen', kind: 'lab', name: 'Nguyên tử truyền rung', frame: 3.5e-9, draw: drawChain, lab: LAB_FIRE, capFn: capChain,
             fixed: 'Tầng này luôn vẽ bằng code: hàng trên là kim loại có electron tự do, hàng dưới là gỗ/nhựa.' })
         ]);
       },
@@ -1391,11 +1760,13 @@
   ];
   MATERIALS.labTay = { structure: 'lab', phase: 'solid', el: 'C', sym: '☝', symColor: '#f2b99f', sub: 'Lực đẩy giữa electron' };
   MATERIALS.labMaSat = { structure: 'lab', phase: 'solid', el: 'C', sym: '✋', symColor: '#d9a06b', sub: 'Nguyên tử hút nhau, sinh nhiệt' };
+  MATERIALS.labDien = { structure: 'lab', phase: 'solid', el: 'C', sym: '🎈', symColor: '#ff6b81', sub: 'Electron nhảy từ tóc sang bóng' };
   MATERIALS.labNhiet = { structure: 'lab', phase: 'solid', el: 'Fe', sym: '🥄', symColor: '#ff9a6b', sub: 'Sắt, gỗ, nhựa dẫn nhiệt' };
   OBJECTS.push.apply(OBJECTS, LAB_OBJECTS);
   var LAB_GROUPS = [
     ['Lực giữa các nguyên tử', ['hai-ngon', 'ma-sat']],
-    ['Nóng và lạnh', ['truyen-nhiet']]
+    ['Nóng và lạnh', ['truyen-nhiet']],
+    ['Điện quanh ta', ['bong-bay-toc']]
   ];
   var KID_GROUPS = [
     ['Trên bàn học và góc chơi', ['man-hinh', 'cuc-tay', 'lego', 'bong-bong']],
@@ -4946,6 +5317,12 @@
       if (g === 2) { n = pick([20, 40, 60, 80]); P.push(Q('Ma sát trên băng chỉ bằng khoảng 1/10 trên sàn gỗ. Kéo khúc gỗ trên sàn gỗ cần ' + n + ' niu-tơn. Kéo nó trên băng cần khoảng bao nhiêu?', n / 10, n + ' : 10 = ' + n / 10 + ' niu-tơn.', [n - 10, n * 10], 'niu-tơn')); }
       else P.push(Q('Muốn đế giày bám đường, khỏi trơn ngã, nên làm bằng gì?', 'Cao su', 'Cao su mềm, ôm sát mặt đường nên ma sát lớn.', ['Băng', 'Kính nhẵn']));
     }
+    if (id === 'bong-bay-toc') {
+      P.push(Q('Chà bóng bay vào tóc, electron nhảy từ đâu sang đâu?', 'Từ tóc sang bóng', 'Cao su giữ electron chặt hơn tóc, nên electron của tóc nhảy sang bóng.', ['Từ bóng sang tóc', 'Không nhảy đi đâu cả']));
+      P.push(Q('Hai sợi tóc cùng mang điện dương thì sẽ thế nào?', 'Đẩy nhau', 'Cùng dấu thì đẩy nhau — vì thế tóc xòe ra, dựng đứng.', ['Hút nhau', 'Dính chặt vào nhau']));
+      n = ri(3, 9); m = ri(2, 5); P.push(Q('Mỗi lần chà, ' + n + ' electron (trong hình) nhảy sang bóng. Chà ' + m + ' lần thì bóng có thêm bao nhiêu electron?', n * m, n + ' × ' + m + ' = ' + n * m + ' electron.', [n + m], 'electron'));
+      if (g === 2) { n = pick([12, 18, 24, 30]); P.push(Q('Tóc mất ' + n + ' electron. Bóng nhận thêm bao nhiêu electron?', n, 'Electron không tự sinh ra hay mất đi: tóc mất bao nhiêu thì bóng nhận bấy nhiêu.', [0, n * 2], 'electron')); }
+    }
     if (id === 'truyen-nhiet') {
       n = pick([30, 40, 50, 60]); P.push(Q('Nước sôi 100 °C. Nước ấm để tắm khoảng ' + n + ' °C. Nước sôi nóng hơn bao nhiêu độ?', 100 - n, '100 − ' + n + ' = ' + (100 - n) + ' độ.', [100 + n, n], 'độ'));
       P.push(Q('Khuấy nồi canh đang sôi, dùng thìa nào để khỏi nóng tay?', 'Thìa gỗ', 'Gỗ dẫn nhiệt kém gấp hàng trăm lần kim loại, nên cán thìa gỗ vẫn mát.', ['Thìa sắt', 'Thìa nhôm']));
@@ -5073,6 +5450,7 @@
     5: [['Hai bàn tay vỗ vào nhau, có nguyên tử nào của tay này chạm vào nguyên tử tay kia không?', 'Không! Hai đám mây electron đẩy nhau trước khi kịp chạm. Cảm giác "chạm" chính là lực đẩy ấy.'],
       ['Vì sao trời lạnh xoa hai tay vào nhau thấy ấm?', 'Ma sát: nguyên tử hai bàn tay níu nhau rồi bị giật đứt, rung mạnh lên — nguyên tử rung mạnh chính là nóng.'],
       ['Vì sao đế giày và lốp xe làm bằng cao su?', 'Cao su mềm, ôm sát mặt đường nên ma sát lớn, bám chắc, khó trơn trượt.'],
+      ['Chà bóng bay vào tóc xong, vì sao bóng dính được lên tường?', 'Bóng thừa electron (điện âm) đẩy electron trong tường lùi ra xa, mặt tường gần bóng thành hơi dương nên hút bóng lại.'],
       ['Vì sao quai nồi, cán chảo hay làm bằng gỗ hoặc nhựa?', 'Gỗ và nhựa dẫn nhiệt kém gấp hàng trăm lần kim loại, nên cầm không bị bỏng.']],
     0: [['Vì sao tay nắm cửa bằng kim loại sờ lạnh hơn cánh cửa gỗ, dù cả hai ở cùng một phòng?', 'Hai thứ có cùng nhiệt độ. Kim loại dẫn nhiệt tốt nên hút nhiệt khỏi bàn tay rất nhanh, làm tay thấy lạnh.'],
       ['Kim cương và ruột bút chì giống nhau ở điểm nào?', 'Cả hai đều chỉ làm từ carbon — khác nhau ở cách các nguyên tử xếp và nắm tay nhau.'],
@@ -5303,11 +5681,16 @@
       var b = document.createElement('button'); b.type = 'button'; b.className = 'chip lab-mat'; b.textContent = LAB_MATS[mk].name;
       b.setAttribute('aria-current', LAB.mat === mk ? 'true' : 'false');
       b.addEventListener('click', function () {
-        LAB.mat = mk; LAB.bonds = {}; SND.tick();
+        LAB.mat = mk; slideReset(); LAB.hB.fill(0); LAB.hT.fill(0); SND.tick();
         Array.prototype.forEach.call(labRow.querySelectorAll('.lab-mat'), function (c) { c.setAttribute('aria-current', c === b ? 'true' : 'false'); });
       });
       labRow.appendChild(b);
     });
+    if (cfg.charge) {
+      var cb = document.createElement('button'); cb.type = 'button'; cb.className = 'chip'; cb.textContent = '✋ Chà bóng vào tóc';
+      cb.addEventListener('click', function () { addCharge(10); SND.lab('rub', 0.9); });
+      labRow.appendChild(cb);
+    }
     if (cfg.reset) {
       var rb = document.createElement('button'); rb.type = 'button'; rb.className = 'chip'; rb.textContent = '↺ Làm lại';
       rb.addEventListener('click', function () { labHeatReset(); SND.tick(); });
@@ -5866,6 +6249,108 @@
     }
   }
 
+
+  // ---------- chơi bằng camera: nhận diện bàn tay ngay trên máy, không gửi ảnh đi đâu ----------
+  (function () {
+    var btn = document.getElementById('btnCam'), box = document.getElementById('camBox'), vid = document.getElementById('camVid'), ov = document.getElementById('camOv'), st = document.getElementById('camSt');
+    var on = false, loading = false, lm = null, stream = null, lastT = -1, base = null, prevX = null, rub = 0, rubbing = false, lastMsg = '';
+    var CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+    var MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+    var BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]];
+    function say(t) { if (t !== lastMsg) { lastMsg = t; st.textContent = t; } }
+    function load() {
+      return import(CDN + '/vision_bundle.mjs').then(function (m) {
+        return m.FilesetResolver.forVisionTasks(CDN + '/wasm').then(function (fs) {
+          var opt = { baseOptions: { modelAssetPath: MODEL, delegate: 'GPU' }, runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: 0.5, minTrackingConfidence: 0.4 };
+          return m.HandLandmarker.createFromOptions(fs, opt).catch(function () { opt.baseOptions.delegate = 'CPU'; return m.HandLandmarker.createFromOptions(fs, opt); });
+        });
+      });
+    }
+    function start() {
+      if (loading) return;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { box.hidden = false; say('Trình duyệt này không cho dùng camera. Hãy mở game bằng Chrome.'); return; }
+      loading = true; box.hidden = false; say('Đang mở camera…');
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false })
+        .then(function (s) { stream = s; vid.srcObject = s; return vid.play(); })
+        .then(function () { if (lm) return lm; say('Đang tải bộ nhận diện tay (lần đầu hơi lâu, cần mạng)…'); return load(); })
+        .then(function (l) {
+          lm = l; loading = false;
+          if (!stream) return;
+          on = true; btn.setAttribute('aria-pressed', 'true'); SND.tick();
+          say('Giơ 2 bàn tay lên: giãn ra để phóng to, chụm lại để thu nhỏ.');
+          requestAnimationFrame(loop);
+        })
+        .catch(function (e) {
+          loading = false;
+          var hadCam = !!stream;
+          stopCam(true);
+          if (window.console) console.warn('camera:', e);
+          say(e && e.name === 'NotAllowedError' ? 'Chưa được phép dùng camera. Bấm biểu tượng ổ khóa cạnh địa chỉ trang để cho phép, rồi bấm 📷 lại.' : hadCam ? 'Không tải được bộ nhận diện tay — cần có mạng ở lần đầu. Kiểm tra mạng rồi bấm 📷 lại.' : 'Không mở được camera. Kiểm tra máy có camera và không có ứng dụng khác đang dùng nó.');
+        });
+    }
+    function stopCam(keep) {
+      on = false; btn.setAttribute('aria-pressed', 'false');
+      if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+      stream = null; vid.srcObject = null; base = null; prevX = null; rubbing = false;
+      if (!keep) box.hidden = true;
+    }
+    btn.addEventListener('click', function () { if (on || loading) { loading = false; stopCam(); } else start(); });
+    document.addEventListener('visibilitychange', function () { if (document.hidden && on) stopCam(); });
+    function palm(h) { var x = 0, y = 0; [0, 5, 9, 13, 17].forEach(function (i) { x += h[i].x; y += h[i].y; }); return { x: 1 - x / 5, y: y / 5 }; }
+    function draw(H) {
+      var w = ov.clientWidth, h = ov.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+      if (ov.width !== Math.round(w * dpr)) { ov.width = Math.round(w * dpr); ov.height = Math.round(h * dpr); }
+      var g = ov.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+      H.forEach(function (hand, k) {
+        var col = k ? '#ffb347' : '#7fd1ff';
+        g.strokeStyle = col; g.lineWidth = 2;
+        BONES.forEach(function (b) { g.beginPath(); g.moveTo((1 - hand[b[0]].x) * w, hand[b[0]].y * h); g.lineTo((1 - hand[b[1]].x) * w, hand[b[1]].y * h); g.stroke(); });
+        g.fillStyle = '#fff'; hand.forEach(function (p) { g.beginPath(); g.arc((1 - p.x) * w, p.y * h, 2, 0, 6.2832); g.fill(); });
+      });
+      if (H.length === 2) {
+        var a = palm(H[0]), b = palm(H[1]);
+        g.strokeStyle = 'rgba(255,255,255,0.8)'; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(a.x * w, a.y * h); g.lineTo(b.x * w, b.y * h); g.stroke(); g.setLineDash([]);
+      }
+    }
+    function setRub(vv) {
+      if (!LAB || !labCfg || (labCfg.key !== 'speed' && labCfg.key !== 'cha')) return; LAB[labCfg.key] = vv;
+      var sl = document.getElementById('labSlider'); if (sl) sl.value = vv;
+    }
+    function loop() {
+      if (!on) return;
+      requestAnimationFrame(loop);
+      if (vid.readyState < 2 || vid.currentTime === lastT) return;
+      lastT = vid.currentTime;
+      var res; try { res = lm.detectForVideo(vid, performance.now()); } catch (e) { return; }
+      var H = (res && res.landmarks) || [], Lv = LEVELS[nearestLevel()], rubLv = !!(Lv.lab && (Lv.lab.key === 'speed' || Lv.lab.key === 'cha'));
+      draw(H);
+      if (H.length >= 2) {
+        stopAuto(); prevX = null;
+        var a = palm(H[0]), b = palm(H[1]), dd = Math.hypot(a.x - b.x, a.y - b.y);
+        if (!base) base = { d: Math.max(0.05, dd), z: target };
+        else target = clamp(base.z + Math.log(Math.max(0.03, dd) / base.d) / Math.LN2 * 1.7, ZMIN, ZMAX);
+        say('✋✋ Giãn hai tay ra: phóng to · Chụm lại: thu nhỏ');
+      } else if (H.length === 1) {
+        base = null;
+        var p = palm(H[0]);
+        if (prevX !== null) {
+          var dx = p.x - prevX;
+          if (rubLv) {
+            rub = rub * 0.8 + Math.min(1, Math.abs(dx) / 0.035) * 0.2; rubbing = true; setRub(clamp(rub * 1.3, 0, 1));
+            say(Lv.lab.key === 'cha' ? '✋ Xoa tay qua lại để chà bóng vào tóc!' : '✋ Xoa tay qua lại thật nhanh: ma sát càng mạnh càng nóng!');
+          } else if (is3D()) {
+            stopAuto(); rot.yaw += dx * 6; rot.vy = clamp(dx * 180, -3, 3);
+            say('✋ Vẫy tay sang ngang để xoay hình 3D');
+          } else say('Giơ thêm tay thứ hai để phóng to / thu nhỏ');
+        }
+        prevX = p.x;
+      } else {
+        base = null; prevX = null;
+        say('Đưa bàn tay vào khung camera nhé');
+      }
+      if (rubbing && (H.length !== 1 || !rubLv)) { rub *= 0.85; setRub(rub); if (rub < 0.02) { rubbing = false; setRub(0); } }
+    }
+  })();
 
   // ---------- nút âm thanh ----------
   (function () {
