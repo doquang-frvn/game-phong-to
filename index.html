@@ -231,7 +231,7 @@
 <div class="wrap">
   <header class="top">
     <div>
-      <p class="eyebrow">Game Phóng To · bản 29</p>
+      <p class="eyebrow">Game Phóng To · bản 30</p>
       <h1 id="objTitle">Cái đinh thép</h1>
     </div>
     <div class="top-btns">
@@ -1396,7 +1396,7 @@
     return cv;
   }
   // ---------- TĨNH ĐIỆN: chà bóng bay vào tóc ----------
-  function staticReset() { LAB.q = 0; LAB.flights = []; LAB.lost = new Uint8Array(SB_C); LAB.got = new Uint8Array(SB_C); LAB.cha = 0; LAB.near = 0.3; LAB.spark = -9; LAB.spawn = 0; LAB.leak = 0; LAB.zap = 0; }
+  function staticReset() { LAB.q = 0; LAB.flights = []; LAB.lost = new Uint8Array(SB_C); LAB.got = new Uint8Array(SB_C); LAB.cha = 0; LAB.near = 0.45; LAB.spark = -9; LAB.spawn = 0; LAB.leak = 0; LAB.zap = 0; addCharge(20); }
   function hairEl(c, r) { var k = (((c * 3 + r * 2) % 7) + 7) % 7; return k === 0 ? 'N' : k === 3 ? 'O' : k === 5 && r === 1 ? 'S' : 'C'; }
   function balloonEl(c, r) { return (((c + r * 2) % 3) + 3) % 3 === 1 ? 'H' : 'C'; }
   function balloonShift(now) { return Math.sin(now * 7) * 0.9 * LAB.cha; }
@@ -1556,6 +1556,57 @@
     drawHairStatic(ctx, v, s * 0.8, now);
     hairObjMode = false; LAB.q = q; LAB.near = n; LAB.spark = sp;
   }
+  // ---------- ảnh kính hiển vi dự phòng (hai nửa trên – dưới, khe ở giữa) ----------
+  function microSplit(kind) {
+    return function (ctx, v, s) {
+      var M = v.M * s, cx = v.cx, cy = v.cy, r = mulberry32(kind.length * 7 + 3), i, k;
+      bg(ctx, v, '#0c0a10');
+      function half(top) {
+        ctx.save(); ctx.beginPath(); if (top) ctx.rect(0, 0, v.W, cy - 0.006 * M); else ctx.rect(0, cy + 0.006 * M, v.W, v.H); ctx.clip();
+        var y0 = top ? 0 : cy, h = top ? cy : v.H - cy, pat = top ? kind.split('/')[0] : kind.split('/')[1];
+        if (pat === 'skin') {
+          ctx.fillStyle = '#c98a78'; ctx.fillRect(0, y0, v.W, h);
+          for (i = 0; i < 160; i++) {
+            var x = r() * v.W, y = y0 + r() * h, rr = (0.05 + r() * 0.05) * M;
+            ctx.fillStyle = 'rgba(' + (220 + r() * 30) + ',' + (150 + r() * 40) + ',' + (135 + r() * 35) + ',0.9)';
+            ctx.strokeStyle = 'rgba(120,60,50,0.5)'; ctx.lineWidth = Math.max(1, 0.003 * M);
+            ctx.beginPath(); for (k = 0; k < 6; k++) { var a = k * 1.047 + r() * 0.4, q = rr * (0.75 + r() * 0.4); ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q * 0.7); } ctx.closePath(); ctx.fill(); ctx.stroke();
+          }
+        } else if (pat === 'metal') {
+          ctx.fillStyle = '#8d949c'; ctx.fillRect(0, y0, v.W, h);
+          for (i = 0; i < 70; i++) {
+            var gx = r() * v.W, gy = y0 + r() * h, gr = (0.06 + r() * 0.08) * M, sh = 120 + r() * 70;
+            ctx.fillStyle = 'rgb(' + sh + ',' + (sh + 6) + ',' + (sh + 14) + ')'; ctx.strokeStyle = 'rgba(40,45,55,0.8)'; ctx.lineWidth = Math.max(1, 0.004 * M);
+            ctx.beginPath(); for (k = 0; k < 6; k++) { var b = k * 1.047 + r() * 0.5, qq = gr * (0.7 + r() * 0.5); ctx.lineTo(gx + Math.cos(b) * qq, gy + Math.sin(b) * qq); } ctx.closePath(); ctx.fill(); ctx.stroke();
+          }
+        } else if (pat === 'wood') {
+          ctx.fillStyle = '#6b4424'; ctx.fillRect(0, y0, v.W, h);
+          var cs = 0.055 * M;
+          for (var yy = y0 + cs / 2; yy < y0 + h + cs; yy += cs * 0.87) for (var xx = ((yy / cs) % 2) * cs / 2; xx < v.W + cs; xx += cs) {
+            ctx.fillStyle = '#c9925c'; ctx.beginPath(); ctx.arc(xx, yy, cs * 0.5, 0, 6.2832); ctx.fill();
+            ctx.fillStyle = '#1e140c'; ctx.beginPath(); ctx.arc(xx, yy, cs * (0.32 + r() * 0.08), 0, 6.2832); ctx.fill();
+          }
+        } else if (pat === 'rubber') {
+          var g = ctx.createLinearGradient(0, y0, 0, y0 + h); g.addColorStop(0, '#7a1a26'); g.addColorStop(1, '#c23a48');
+          ctx.fillStyle = g; ctx.fillRect(0, y0, v.W, h);
+          ctx.strokeStyle = 'rgba(255,190,190,0.25)'; ctx.lineWidth = Math.max(1, 0.004 * M);
+          for (i = 0; i < 40; i++) { var wx = r() * v.W, wy = y0 + r() * h; ctx.beginPath(); ctx.moveTo(wx, wy); ctx.quadraticCurveTo(wx + 0.05 * M, wy - 0.02 * M, wx + 0.12 * M, wy + r() * 0.02 * M); ctx.stroke(); }
+        } else if (pat === 'hair') {
+          ctx.fillStyle = '#140d0a'; ctx.fillRect(0, y0, v.W, h);
+          var hy = y0 + 0.02 * M, hh = 0.36 * M;
+          var hg = ctx.createLinearGradient(0, hy, 0, hy + hh); hg.addColorStop(0, '#a0714c'); hg.addColorStop(1, '#4d3020');
+          ctx.fillStyle = hg; ctx.fillRect(0, hy, v.W, hh);
+          ctx.strokeStyle = 'rgba(40,22,12,0.8)'; ctx.lineWidth = Math.max(1, 0.005 * M);
+          for (var sx = -0.1 * M; sx < v.W; sx += 0.07 * M) { ctx.beginPath(); ctx.moveTo(sx, hy); ctx.quadraticCurveTo(sx + 0.05 * M, hy + hh * 0.5, sx + 0.01 * M, hy + hh); ctx.stroke(); }
+        }
+        ctx.restore();
+      }
+      half(true); half(false);
+      var gl = ctx.createLinearGradient(0, cy - 0.02 * M, 0, cy + 0.02 * M);
+      gl.addColorStop(0, 'rgba(255,240,220,0)'); gl.addColorStop(0.5, 'rgba(255,240,220,0.35)'); gl.addColorStop(1, 'rgba(255,240,220,0)');
+      ctx.fillStyle = gl; ctx.fillRect(0, cy - 0.02 * M, v.W, 0.04 * M);
+    };
+  }
   function drawHandTableObj(ctx, v, s, now) {
     velvet(ctx, v);
     var M = v.M * s, cx = v.cx, cy = v.cy, k;
@@ -1693,10 +1744,13 @@
       cap: 'Chạm hai đầu ngón tay vào nhau. Con chắc chắn chúng đã chạm nhau chưa? Phóng to tới tận nguyên tử để kiểm tra nhé!',
       pObj: 'Ảnh chụp cận cảnh hai ngón tay trỏ của một bạn nhỏ: một ngón từ phía trên chỉ thẳng xuống, một ngón từ phía dưới chỉ thẳng lên, hai đầu ngón tay gần như chạm nhau đúng ở tâm khung hình, chỉ cách một khe sáng rất mảnh nằm ngang. Hai ngón tay thẳng hàng theo chiều dọc. Nền vải nhung xanh thẫm, ánh sáng dịu, da tay chân thực. Ảnh vuông 1:1, sắc nét, không có chữ.',
       pSurf: 'Ảnh macro cực gần chỗ hai đầu ngón tay sắp chạm nhau: nửa trên khung hình là da đầu ngón tay phía trên, nửa dưới là da đầu ngón tay phía dưới, cả hai đều thấy rõ các đường vân tay cong và lỗ chân lông li ti. Giữa hai mảng da là một khe sáng rất mảnh nằm ngang, chạy ngang đúng giữa khung hình. Tông da hồng ấm, kín toàn bộ khung hình. Ảnh vuông 1:1, sắc nét, không có chữ.',
+      pCell: 'Ảnh kính hiển vi điện tử quét, tô màu hồng cam nhẹ: hai lớp da ngoài cùng của hai đầu ngón tay áp sát nhau, nửa trên khung hình là lớp da phía trên, nửa dưới là lớp da phía dưới. Mỗi lớp gồm nhiều tế bào chết dẹt hình đa giác, mép hơi cong, xếp chồng lên nhau như vảy hoặc mái ngói. Giữa hai lớp là một khe tối rất mảnh nằm ngang, chạy ngang đúng giữa khung hình. Kín toàn bộ khung hình. Ảnh vuông 1:1, sắc nét, không có chữ, không có thước đo.',
       lv: function (o) {
         return labLv(o, [
           L({ id: 'be-mat', kind: 'surface', name: 'Vân tay', frame: 0.004, img: true, draw: drawFingerprint, view: 'micro', prompt: o.pSurf,
             cap: 'Hai đầu ngón tay áp sát nhau: vân tay của ngón trên và ngón dưới gần như khít vào nhau ở giữa. Ngay dưới da có hàng nghìn đầu dây thần kinh cảm nhận lực ấn — nhờ đó con biết mình đang "chạm". Nhưng có thật là chạm không? Phóng tiếp vào khe ở giữa!' }),
+          L({ id: 'te-bao', kind: 'surface', name: 'Tế bào da', frame: 1.5e-4, img: true, draw: microSplit('skin/skin'), view: 'micro', prompt: o.pCell,
+            cap: 'Kính hiển vi điện tử: lớp da ngoài cùng của hai đầu ngón tay là những tế bào chết dẹt như vảy, xếp chồng như mái ngói. Mỗi vảy chỉ to cỡ 1/30 mm. Ngay ở mức này, hai lớp da vẫn còn cách nhau một khe — phóng tiếp vào khe ấy!' }),
           L({ id: 'electron', kind: 'lab', name: 'Mây electron đẩy nhau', frame: 1.2e-9, draw: drawTouchAtoms, lab: LAB_TOUCH, capFn: capTouch,
             fixed: 'Tầng này luôn vẽ bằng code: kéo thanh "Ấn mạnh hơn" để ép hai đám mây electron.' })
         ]);
@@ -1704,6 +1758,7 @@
       know: {
         'vat-the': [['vl', 'Mọi vật đều làm từ nguyên tử. Lớp ngoài cùng của mỗi nguyên tử là một đám mây electron mang điện âm — nên khi hai vật lại gần, cái gặp nhau đầu tiên luôn là hai đám mây electron.'], ['sh', 'Đầu ngón tay là một trong những chỗ nhạy nhất cơ thể: mỗi cm² có hàng trăm đầu dây thần kinh cảm giác. Vì thế người khiếm thị đọc được chữ nổi bằng đầu ngón tay.']],
         'be-mat': [['sh', 'Vân tay của mỗi người là duy nhất, kể cả hai anh em sinh đôi cũng khác nhau. Vân tay giúp ngón tay bám đồ vật tốt hơn và cảm nhận rung động khi lướt trên mặt vật.'], ['vl', 'Khi con ấn tay, da bị ép lõm một chút; các tế bào thần kinh dưới da cảm nhận độ lõm ấy và báo lên não: "đang chạm!".']],
+        'te-bao': [['sh', 'Lớp da ngoài cùng toàn tế bào đã chết, cứ bong ra dần — mỗi ngày người ta rụng hàng triệu vảy da li ti. Bụi trong nhà có một phần chính là vảy da!'], ['sh', 'Bên dưới lớp vảy chết là tế bào sống đang lớn lên để thay thế. Vì thế vết xước nhỏ ở da tự lành sau vài ngày.']],
         'electron': [['vl', 'Điện cùng dấu thì đẩy nhau, khác dấu thì hút nhau — giống hai nam châm. Electron đều mang điện âm, nên đám mây electron của tay con và của vật luôn đẩy nhau.'], ['vl', 'Lực đẩy tăng rất nhanh khi hai đám mây sát lại. Vì thế ghế đỡ được người ngồi, sàn nhà đỡ được bước chân, và tay không đi xuyên qua bàn.'], ['hh', 'Hạt nhân bé hơn nguyên tử khoảng 100.000 lần. Nếu nguyên tử to bằng sân bóng thì hạt nhân chỉ như hạt gạo ở giữa sân — còn lại là đám mây electron.']]
       } },
     { id: 'ma-sat', name: 'Ma sát sinh nhiệt', title: 'Ma sát từ đâu ra?', short: 'mặt bàn', mat: 'labMaSat', frame: 0.3, draw: drawHandTableObj,
@@ -1726,13 +1781,15 @@
         'go-ghe': [['vl', 'Hai mặt chỉ thật sự chạm nhau ở vài đỉnh nhỏ — tổng diện tích chạm thật có khi chưa bằng 1/1000 diện tích ta thấy. Ấn mạnh hơn thì các đỉnh bẹp ra, chạm nhiều hơn, ma sát lớn hơn.'], ['vl', 'Muốn giảm ma sát: bôi dầu mỡ, dùng bánh xe, hay làm mặt thật trơn như băng. Muốn tăng ma sát: dùng cao su, khía rãnh đế giày, rắc cát lên đường trơn.'], ['hh', 'Que diêm cháy được là nhờ ma sát: quẹt vào vỏ hộp, chỗ cọ nóng lên đủ để chất ở đầu que bắt lửa.']],
         'dinh-nhau': [['vl', 'Khi hai nguyên tử ở thật sát nhau, chúng hút nhau nhẹ — như hai mẩu băng dính bé xíu. Ma sát phần lớn đến từ việc phải kéo đứt hàng triệu mối hút ấy liên tục.'], ['vl', 'Nhiệt chính là nguyên tử rung. Mỗi lần mối hút đứt "tách", nguyên tử bị giật rung mạnh hơn — đó là lý do chỗ cọ nóng lên.'], ['sh', 'Chân thằn lằn có hàng triệu sợi lông siêu nhỏ, áp sát tường đến mức nguyên tử hút nhau — nhờ lực hút này mà nó bò được cả trên trần nhà!']]
       } },
-    { id: 'bong-bay-toc', name: 'Bóng bay chà tóc', title: 'Vì sao bóng bay hút tóc?', short: 'bóng bay', mat: 'labDien', frame: 0.5, draw: drawBalloonObj,
+    { id: 'bong-bay-toc', pTouch: 'Ảnh kính hiển vi điện tử quét, tô màu nhẹ: nửa trên khung hình là bề mặt cao su của quả bóng bay màu đỏ sẫm, khá nhẵn với vài nếp nhăn li ti. Nửa dưới là một sợi tóc người nằm ngang chạy suốt bề ngang ảnh, màu nâu, bề mặt phủ đầy vảy sừng chồng lên nhau như vảy cá, mép vảy hơi vểnh. Mặt cao su đè lên sợi tóc, đường tiếp xúc nằm ngang đúng giữa khung hình. Kín toàn bộ khung hình. Ảnh vuông 1:1, sắc nét, không có chữ, không có thước đo.', name: 'Bóng bay chà tóc', title: 'Vì sao bóng bay hút tóc?', short: 'bóng bay', mat: 'labDien', frame: 0.5, draw: drawBalloonObj,
       cap: 'Chà quả bóng bay vào tóc vài lần rồi nhấc lên: tóc dựng đứng, bay theo quả bóng! Phóng to xem chuyện gì đang xảy ra.',
       pObj: 'Ảnh chụp một bạn nhỏ vừa chà quả bóng bay màu đỏ lên đầu rồi nhấc lên: quả bóng lơ lửng ngay phía trên đỉnh đầu ở nửa trên khung hình, mái tóc ở nửa dưới, nhiều sợi tóc dựng đứng vươn lên theo quả bóng. Khoảng trống giữa ngọn tóc và đáy quả bóng nằm đúng giữa khung hình. Thấy trán và đôi mắt cười thích thú ở mép dưới ảnh. Nền vải nhung xanh thẫm, ánh sáng dịu. Ảnh vuông 1:1, chân thực, sắc nét, không có chữ.',
       lv: function (o) {
         return labLv(o, [
           L({ id: 'toc-dung', kind: 'lab', name: 'Tóc dựng đứng', frame: 0.25, draw: drawHairStatic, lab: LAB_NEAR, capFn: capHair,
             fixed: 'Tầng này luôn vẽ bằng code: tóc xòe ra và vươn theo bóng tùy lượng điện, đưa sát thì phóng tia lửa.' }),
+          L({ id: 'mat-cham', kind: 'surface', name: 'Bóng chạm sợi tóc', frame: 3e-4, img: true, draw: microSplit('rubber/hair'), view: 'micro', prompt: o.pTouch,
+            cap: 'Kính hiển vi: mặt bóng cao su (trên) đè lên một sợi tóc (dưới). Sợi tóc phủ những vảy sừng chồng lên nhau như vảy cá. Mỗi lần chà, mặt bóng quệt qua mép các vảy — và electron ở đây bị bứt sang cao su. Phóng tiếp để xem!' }),
           L({ id: 'nhay-electron', kind: 'lab', name: 'Electron nhảy sang bóng', frame: 3e-9, draw: drawStaticAtoms, lab: LAB_CHA, capFn: capStaticAtoms,
             fixed: 'Tầng này luôn vẽ bằng code: chà để electron nhảy từ nguyên tử của tóc sang cao su.' })
         ]);
@@ -1740,15 +1797,18 @@
       know: {
         'vat-the': [['vl', 'Chà hai vật khác loại vào nhau, electron có thể nhảy từ vật này sang vật kia. Vật nhận thêm electron mang điện âm, vật mất electron mang điện dương. Điện "đứng yên" trên vật như thế gọi là tĩnh điện.'], ['vl', 'Mùa hanh khô hay bị "giật" khi chạm tay nắm cửa hay lúc cởi áo len: đó cũng là tĩnh điện. Trời ẩm thì hơi nước giúp điện thoát dần đi nên ít bị.']],
         'toc-dung': [['vl', 'Cùng dấu thì đẩy nhau, khác dấu thì hút nhau. Các sợi tóc cùng mang điện dương nên đẩy nhau xòe ra; bóng mang điện âm thì hút tóc.'], ['vl', 'Tia sét là tĩnh điện khổng lồ: đám mây tích điện rồi phóng xuống đất. Tia sét nóng tới khoảng 30.000 °C — nóng hơn cả bề mặt Mặt Trời.'], ['sh', 'Con ong bay trong không khí cũng tích điện dương, nên phấn hoa tự nhảy lên bám vào người ong!']],
+        'mat-cham': [['sh', 'Vảy sừng của sợi tóc làm bằng keratin — cùng chất với móng tay. Dầu gội, dầu xả làm vảy nằm rạp xuống nên tóc mượt và bóng hơn.'], ['vl', 'Tóc khô và sạch thì tích điện mạnh nhất. Tóc ướt hay có dầu thì điện thoát đi nhanh nên khó dựng đứng.']],
         'nhay-electron': [['hh', 'Mỗi chất giữ electron chặt lỏng khác nhau. Tóc, len, da dễ mất electron; cao su, nhựa thì dễ nhận thêm. Người ta xếp các chất thành "dãy tĩnh điện".'], ['vl', 'Chỉ electron ở lớp ngoài cùng mới nhảy được. Proton nằm sâu trong hạt nhân nên không bao giờ nhảy đi — vì thế vật nhận electron thì âm, vật mất electron thì dương.']]
       } },
-    { id: 'truyen-nhiet', name: 'Truyền nhiệt', title: 'Nhiệt đi qua vật thế nào?', short: 'thìa', mat: 'labNhiet', frame: 0.2, draw: drawSpoonsObj,
+    { id: 'truyen-nhiet', pIn: 'Ảnh kính hiển vi chia đôi theo chiều ngang: nửa trên là mặt cắt kim loại sắt đã đánh bóng và tẩy axit, gồm nhiều hạt tinh thể hình đa giác màu xám bạc ghép khít nhau, ngăn bởi đường ranh giới mảnh màu sẫm. Nửa dưới là mặt cắt ngang của gỗ dưới kính hiển vi: hàng trăm tế bào gỗ rỗng xếp như tổ ong, thành tế bào màu nâu vàng, lòng tế bào tối. Ranh giới giữa hai nửa là một đường thẳng nằm ngang đúng giữa khung hình. Kín toàn bộ khung hình. Ảnh vuông 1:1, sắc nét, không có chữ, không có thước đo.', name: 'Truyền nhiệt', title: 'Nhiệt đi qua vật thế nào?', short: 'thìa', mat: 'labNhiet', frame: 0.2, draw: drawSpoonsObj,
       cap: 'Ba thanh dài bằng nhau: sắt, gỗ, nhựa, cùng hơ một đầu trên ngọn nến. Lát sau cầm đầu bên kia, thanh nào nóng tay nhất? Phóng to để làm thí nghiệm!',
       pObj: 'Ảnh chụp ba thanh dài bằng nhau nằm ngang, song song, xếp cách đều từ trên xuống: trên cùng là thanh sắt xám bóng, giữa là thanh gỗ nâu nhạt, dưới cùng là thanh nhựa xanh dương. Đầu bên trái của cả ba thanh được hơ trên một ngọn nến đang cháy, đầu bên phải để trống. Thanh gỗ ở giữa nằm ngang đúng giữa khung hình, ba thanh chiếm gần hết bề ngang ảnh. Nền vải nhung xanh thẫm, ánh sáng dịu. Ảnh vuông 1:1, chân thực, sắc nét, không có chữ.',
       lv: function (o) {
         return labLv(o, [
           L({ id: 'ba-thanh', kind: 'lab', name: 'Ba thanh trên lửa', frame: 0.12, draw: drawHeatRods, lab: LAB_FIRE, capFn: capRods,
             fixed: 'Tầng này luôn vẽ bằng code: nhiệt lan dọc từng thanh theo độ dẫn nhiệt thật (tua nhanh thời gian).' }),
+          L({ id: 'ben-trong', kind: 'surface', name: 'Bên trong thanh', frame: 3e-4, img: true, draw: microSplit('metal/wood'), view: 'micro', prompt: o.pIn,
+            cap: 'Soi kính hiển vi vào bên trong: sắt (nửa trên) đặc khít, toàn những hạt tinh thể kim loại ghép sát nhau. Gỗ (nửa dưới) là một tổ ong gồm vô số tế bào rỗng chứa đầy không khí — mà không khí dẫn nhiệt rất kém. Phóng tiếp để xem nguyên tử truyền nhiệt thế nào!' }),
           L({ id: 'rung-truyen', kind: 'lab', name: 'Nguyên tử truyền rung', frame: 3.5e-9, draw: drawChain, lab: LAB_FIRE, capFn: capChain,
             fixed: 'Tầng này luôn vẽ bằng code: hàng trên là kim loại có electron tự do, hàng dưới là gỗ/nhựa.' })
         ]);
@@ -1756,6 +1816,7 @@
       know: {
         'vat-the': [['vl', 'Nhiệt luôn đi từ chỗ nóng sang chỗ lạnh, không bao giờ ngược lại. Cốc nước nóng để lâu sẽ nguội dần cho tới khi bằng nhiệt độ phòng.'], ['vl', 'Nhiệt đi theo 3 cách: dẫn nhiệt (lan qua vật rắn, như cán thìa), đối lưu (nước, khí nóng bốc lên và cuộn vòng, như nồi nước sôi), và bức xạ (truyền thẳng qua khoảng không, như nắng Mặt Trời sưởi ấm mặt con).']],
         'ba-thanh': [['vl', 'Kim loại dẫn nhiệt tốt nên dùng làm nồi, chảo để nấu nhanh. Gỗ và nhựa dẫn nhiệt kém nên dùng làm quai nồi, cán chảo để cầm không bỏng.'], ['vl', 'Không khí dẫn nhiệt còn kém hơn gỗ. Áo len, chăn bông ấm vì giữ rất nhiều không khí trong các sợi; lông chim xù lên mùa đông cũng vậy.'], ['hh', 'Gỗ gặp lửa thì cháy sém, nhựa thì chảy mềm — vì chuỗi phân tử của chúng bị nhiệt bẻ gãy. Sắt phải tới khoảng 1.538 °C mới nóng chảy.']],
+        'ben-trong': [['vl', 'Gỗ, xốp, áo len, lông chim đều giữ rất nhiều không khí trong các lỗ nhỏ. Không khí đứng yên dẫn nhiệt cực kém, nên những thứ này giữ ấm hoặc cách nóng rất tốt.'], ['hh', 'Hạt tinh thể trong kim loại to nhỏ khác nhau tùy cách nung và làm nguội. Thợ rèn nung đỏ rồi nhúng nước để thay đổi các hạt này, làm dao cứng hơn.']],
         'rung-truyen': [['vl', 'Nóng hay lạnh thật ra là nguyên tử rung mạnh hay yếu. Chạm tay vào cốc nóng, nguyên tử cốc rung mạnh "huých" nguyên tử da tay, làm chúng rung theo — con thấy nóng.'], ['vl', 'Tay nắm cửa kim loại và cánh cửa gỗ cùng nhiệt độ, nhưng kim loại sờ lạnh hơn: electron tự do của kim loại chở nhiệt khỏi tay con rất nhanh.'], ['vl', 'Kim loại dẫn điện tốt thì cũng thường dẫn nhiệt tốt — vì cùng nhờ đám electron tự do ấy. Bạc và đồng đứng đầu cả hai.']]
       } }
   ];
@@ -4788,7 +4849,8 @@
     'mong-tay': { 'vat-the': [0.5, 0.132], 'be-mat': [0.42, 0.47], hat: [0.575, 0.29] },
     'mieng-rua-bat': { 'vat-the': [0.5, 0.66], 'be-mat': [0.43, 0.5], hat: [0.535, 0.49] },
     'dien-thoai': { 'vat-the': [0.4, 0.45], 'be-mat': [0.5, 0.55], hat: [0.377, 0.535] },
-    'chiec-rang': { 'vat-the': [0.47, 0.37], 'be-mat': [0.62, 0.22], hat: [0.33, 0.36] }
+    'chiec-rang': { 'vat-the': [0.47, 0.37], 'be-mat': [0.62, 0.22], hat: [0.33, 0.36] },
+    'ma-sat': { 'vat-the': [0.56, 0.535], 'cham-ban': [0.5, 0.52] }
   };
   var ptDive = null;
   function bondLevel(d) {
